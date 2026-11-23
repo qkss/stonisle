@@ -29,7 +29,7 @@
   const railgunLoads=save.railgunLoads||{},railgunStores=save.railgunStores||{};
   const herbState=save.herbState||{crops:{},transplants:{}};herbState.crops||={};herbState.transplants||={};
   const guardState=save.castleGuards||{};
-  const exploration=save.exploration||(!materialPreview&&!Net?.guest?{version:1,seed:crypto.getRandomValues(new Uint32Array(1))[0]}:null);
+  const exploration=save.exploration||(!materialPreview&&!window.Net?.guest?{version:1,seed:crypto.getRandomValues(new Uint32Array(1))[0]}:null);
   if(exploration&&!exploration.sites)exploration.sites=ExplorationCastles.plan(exploration.seed,save.edits||{});
   // Rename existing sites without changing IDs, coordinates or ownership records.
   for(const site of exploration?.sites||[])if(site.name==='填天城')site.name='阗天城';
@@ -43,7 +43,7 @@
    if(old&&!touched)Object.assign(old,ExplorationCastles.plan(exploration.seed,save.edits||{}).find(s=>s.blueprint===296));
    exploration.version=2;
   }
-  if(exploration&&!exploration.sites.some(s=>s.blueprint===298)&&!Net?.guest){exploration.sites.push(ExplorationCastles.plan(exploration.seed,save.edits||{}).find(s=>s.blueprint===298));exploration.version=3;}
+  if(exploration&&!exploration.sites.some(s=>s.blueprint===298)&&!window.Net?.guest){exploration.sites.push(ExplorationCastles.plan(exploration.seed,save.edits||{}).find(s=>s.blueprint===298));exploration.version=3;}
   const world = new World(exploration?ExplorationCastles.generator(exploration.sites):undefined, save.edits || {});
   if(materialPreview&&new URLSearchParams(location.search).has('discoveryReview')){
    const review=ExplorationCastles.plan(20261115);const index=Math.min(4,Math.max(0,+new URLSearchParams(location.search).get('discoveryReview')||0));
