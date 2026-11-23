@@ -34,7 +34,22 @@
  function laser(fire,k=0){unlock();if(!enabled||!ctx||ctx.state!=='running')return;const now=ctx.currentTime,interval=.46-.40*Math.max(0,Math.min(1,k));if(!fire&&now-lastLaser<interval)return;lastLaser=now;
  const duration=fire?5:Math.min(.20,interval*.8),src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),tone=ctx.createOscillator(),tg=ctx.createGain(),lfo=ctx.createOscillator(),mod=ctx.createGain();src.buffer=noise;src.loop=true;filter.type='bandpass';filter.Q.value=2;filter.frequency.setValueAtTime(fire?2300:380+1800*k,now);filter.frequency.exponentialRampToValueAtTime(fire?500:500+2100*k,now+duration);gain.gain.setValueAtTime(.001,now);gain.gain.linearRampToValueAtTime(fire?.065:.008+.018*k,now+.03);gain.gain.exponentialRampToValueAtTime(.001,now+duration);tone.type='sawtooth';tone.frequency.setValueAtTime(fire?210:100+250*k,now);tone.frequency.exponentialRampToValueAtTime(fire?60:120+280*k,now+duration);tg.gain.value=fire?.007:.003;lfo.frequency.value=fire?45:22+25*k;mod.gain.value=180;lfo.connect(mod);mod.connect(filter.frequency);src.connect(filter);tone.connect(tg);tg.connect(filter);filter.connect(gain);gain.connect(ctx.destination);src.start();tone.start();lfo.start();src.stop(now+duration);tone.stop(now+duration);lfo.stop(now+duration);src.onended=()=>[src,filter,gain,tone,tg,lfo,mod].forEach(n=>n.disconnect());
  }
- window.CombatAudio={laserCharge:k=>laser(false,k),laserFire:()=>laser(true),unlock,swing:()=>burst(false),hit:()=>burst(true),pickup,craft};
+ function chest(){ // 开箱子：锁扣"咔"一下、木头合页"吱——"、盖子掀到头"咚"
+  unlock();if(!enabled||!ctx||ctx.state!=='running')return;
+  const now=ctx.currentTime,parts=[];
+  const click=ctx.createBufferSource(),hp=ctx.createBiquadFilter(),cg=ctx.createGain();click.buffer=noise;hp.type='highpass';hp.frequency.value=2600;
+  cg.gain.setValueAtTime(.001,now);cg.gain.exponentialRampToValueAtTime(.16,now+.003);cg.gain.exponentialRampToValueAtTime(.001,now+.035);
+  click.connect(hp);hp.connect(cg);cg.connect(ctx.destination);click.start(now);click.stop(now+.04);parts.push(click,hp,cg);
+  const t=now+.05,o=ctx.createOscillator(),wob=ctx.createOscillator(),wg=ctx.createGain(),bp=ctx.createBiquadFilter(),g=ctx.createGain();
+  o.type='sawtooth';o.frequency.setValueAtTime(150,t);o.frequency.linearRampToValueAtTime(235,t+.28);wob.frequency.value=23;wg.gain.value=14;wob.connect(wg);wg.connect(o.frequency);
+  bp.type='bandpass';bp.frequency.value=1100;bp.Q.value=4;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.05,t+.05);g.gain.setValueAtTime(.05,t+.2);g.gain.exponentialRampToValueAtTime(.001,t+.3);
+  o.connect(bp);bp.connect(g);g.connect(ctx.destination);o.start(t);wob.start(t);o.stop(t+.31);wob.stop(t+.31);parts.push(o,wob,wg,bp,g);
+  const u=now+.33,th=ctx.createOscillator(),tg=ctx.createGain();th.frequency.setValueAtTime(120,u);th.frequency.exponentialRampToValueAtTime(58,u+.1);
+  tg.gain.setValueAtTime(.001,u);tg.gain.exponentialRampToValueAtTime(.14,u+.006);tg.gain.exponentialRampToValueAtTime(.001,u+.12);
+  th.connect(tg);tg.connect(ctx.destination);th.start(u);th.stop(u+.13);parts.push(th,tg);
+  th.onended=()=>{for(const n of parts)n.disconnect();};
+ }
+ window.CombatAudio={laserCharge:k=>laser(false,k),laserFire:()=>laser(true),unlock,swing:()=>burst(false),hit:()=>burst(true),pickup,craft,chest};
  document.addEventListener('pointerdown',unlock,{capture:true});document.addEventListener('keydown',unlock,{capture:true});
  const toggle=document.getElementById('combatAudio');if(toggle){toggle.checked=enabled;toggle.onchange=()=>{enabled=toggle.checked;localStorage.setItem(key,enabled?'on':'off');if(enabled)unlock();};}
 })();

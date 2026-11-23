@@ -10,11 +10,14 @@ window.Lang = (() => {
   ['obsidian', 'calcite', 'amethyst', 'diamond', 'ruby', 'emerald', 'sapphire'].forEach((n, i) => { BLOCK[80 + i] = n; });                     // 矿物与宝石
   ['cement', 'yellow brick', 'dark brick', 'light plank', 'dark plank', 'red plank'].forEach((n, i) => { BLOCK[90 + i] = n; });                  // 不同颜色的建材
   ['door', 'door', 'door', 'door', 'window', 'window', 'bed', 'bed', 'red flower', 'yellow flower', 'blue flower', 'berry bush', 'berry bush', 'sapling'].forEach((n, i) => { BLOCK[60 + i] = n; }); // 家居与植物
+  for (const e of Core.BEDS) if (e.id !== 66) BLOCK[e.id] = BLOCK[e.ns] = e.en; // 各种床（含染色的）
   Object.assign(BLOCK, { 159: 'banana leaves', 176: 'grape vine', 199: 'lychee leaves', 183: 'slime block', 116: 'red mushroom', 117: 'brown mushroom', 118: 'white mushroom', 179: 'campfire', 119: 'pumpkin', 143: 'watermelon', 144: 'cherry blossom', 145: 'apple leaves', 152: 'mango leaves', 154: 'granite', 155: 'marble', 156: 'quartz', 157: 'slate', 158: 'cobblestone', 77: 'rose', 78: 'sunflower', 79: 'lily', 87: 'daffodil', 88: 'rapeseed flower', 89: 'bamboo', 98: 'farmland', 99: 'little plant' }); // 新植物和耕地（farm.js）
   BLOCK[74] = BLOCK[75] = 'sign'; BLOCK[76] = 'chest'; BLOCK[96] = 'glow glass'; BLOCK[97] = 'ice lamp';
   ['clear glass', 'tea glass', 'sky glass', 'pink glass', 'mint glass', 'amber glass', 'violet glass', 'lava', 'TNT', 'furnace'].forEach((n, i) => { BLOCK[280 + i] = n; });
+  BLOCK[833]='banana stem';
+  TreeSpecies.list.forEach(d=>d.stages.forEach((id,i)=>{BLOCK[id]=d.en+(i?' young tree':' sapling');}));
   Core.WOODS.forEach(w=>{for(let k=0;k<4;k++)BLOCK[w.ladder+k]=w.name+' ladder';BLOCK[w.log]=w.name+' log';BLOCK[w.plank]=w.name+' plank';BLOCK[w.chest]=w.name+' chest';BLOCK[w.doorR]=BLOCK[w.doorR+1]=w.name+' door';for(let k=0;k<4;k++){BLOCK[w.door+k]=w.name+' door';BLOCK[w.stairs+k]=w.name+' stairs';}BLOCK[w.slab]=w.name+' slab';BLOCK[w.fence]=w.name+' fence';for(let k=0;k<4;k++)BLOCK[w.inverted+k]=w.name+' stairs';BLOCK[w.upperSlab]=w.name+' slab';BLOCK[w.doubleSlab]=w.name+' double slab';});
-  for(let i=0;i<6;i++)BLOCK[600+i]='quantum relay';BLOCK[610]='rail';BLOCK[611]='cargo carriage';BLOCK[612]='engine';BLOCK[620]='executor';BLOCK[621]='trigger';BLOCK[622]='detector';
+  for(let i=0;i<6;i++)BLOCK[600+i]='quantum relay';BLOCK[610]='rail';for(let i=0;i<4;i++)BLOCK[670+i]='flower vine';BLOCK[611]='cargo carriage';BLOCK[612]='engine';['red flower','yellow flower','blue flower','rose','sunflower','lily','daffodil','rapeseed flower'].forEach((n,i)=>{BLOCK[650+i]=n+' bud';});BLOCK[620]='executor';BLOCK[621]='trigger';BLOCK[622]='detector';
   QuantumRailgunCore.tiers.forEach((t,index)=>{for(let d=0;d<6;d++)BLOCK[QuantumRailgunCore.secondaryId(t.base+d)]=BLOCK[t.base+d]=['basic','intermediate','advanced','super'][index]+' quantum railgun';});
   const ITEM = {466:'magma crystal core',313:'moon blossom',314:'goldthread ginseng',315:'jadeheart herb',320:'lingzhi spores',321:'frost lotus seeds',322:'violet dew seeds',323:'moon blossom seeds',324:'goldthread seeds',325:'jadeheart seeds',310:'crimson lingzhi',311:'frost lotus',312:'violet dew herb',304:'healing pill',305:'restoration pill',306:'satiety pill',307:'swiftwind wine',308:'stoneguard wine',309:'delver wine',300:'color-shifting ink',301:'refined mica flakes',302:'iron oxide pigment',303:'refined resin',297:'gold coin',298:'coin press blueprint',299:'coin press', 294:'jetpack blueprint',295:'generator blueprint',296:'carriage blueprint',293: 'shotgun blueprint', 290: 'grenade', 291: 'iron ingot', 292: 'gold ingot', 273: 'cooked meat', 274: 'cooked rabbit', 275: 'cooked venison', 276: 'cooked antelope', 277: 'cooked fox', 278: 'cooked pork', 279: 'cooked fish', 268: 'rabbit meat', 269: 'venison', 270: 'antelope meat', 271: 'fox meat', 272: 'pork', 261: 'bow', 262: 'crossbow', 263: 'hunting shotgun', 264: 'arrow', 265: 'pellet', 266: 'bowstring', 267: 'gunpowder', 256: 'banana', 257: 'grapes', 258: 'lychee', 259: 'pumpkin seeds', 260: 'watermelon seeds', 177: 'apple', 178: 'mango', 100: 'rose seeds', 101: 'sunflower seeds', 102: 'lily seeds', 103: 'daffodil seeds', 104: 'rapeseed seeds', 105: 'fertilizer', 106: 'wooden bucket', 107: 'wooden bucket of water', 108: 'iron bucket', 109: 'iron bucket of water', 16: 'wooden pickaxe', 17: 'wooden axe', 18: 'wooden shovel', 153: 'wooden sword', 20: 'stone pickaxe', 21: 'stone axe', 22: 'stone shovel', 23: 'stone sword', 24: 'torch', 25: 'iron pickaxe', 26: 'iron sword',
     27: 'spear', 30: 'raw meat', 31: 'hide', 32: 'berry', 33: 'clay', 34: 'scorpion shell', 35: 'vine', 36: 'tusk', 37: 'shade fur', 46: 'shell boots', 47: 'night cloak',
@@ -36,6 +39,7 @@ window.Lang = (() => {
     for(const [id,b] of Object.entries(Core.BLOCKS))if(b?.name)names[id]=b.name;
     Object.assign(names,{32:'浆果',107:'木桶装水',109:'铁桶装水',112:'生鱼',115:'蟹肉',256:'香蕉',257:'葡萄',258:'荔枝',259:'南瓜种子',260:'西瓜种子',177:'苹果',178:'芒果',100:'玫瑰种子',101:'向日葵种子',102:'百合种子',103:'水仙种子',104:'油菜花种子',105:'肥料',268:'兔肉',269:'鹿肉',270:'羚羊肉',271:'狐狸肉',272:'猪肉',273:'熟肉',274:'熟兔肉',275:'熟鹿肉',276:'熟羚羊肉',277:'熟狐狸肉',278:'熟猪肉',279:'熟鱼'});
     for(const [id,zh] of Object.entries(names))chineseByName.set(item(+id),zh);
+    TreeSpecies.list.forEach(d=>chineseByName.set(d.en+(d.shape==='vine'?' vine':' tree'),d.name)); // 看着树干时显示树名（game.js lookName）
     chineseByName.set('hand','空手');chineseByName.set('log','木头');chineseByName.set('plank','木板');
   }
   const chinese=value=>chineseByName.get(typeof value==='number'?item(value):value);
@@ -268,7 +272,7 @@ window.Lang = (() => {
   const PLANKS = Core.WOODS.map(w => w.plank), placedIf = (g, ok) => { let n = 0; for (const k in g.world.edits) for (const i in g.world.edits[k]) if (i !== 'g' && ok(g.world.edits[k][i])) n++; return n; }; // 世界里放着的、符合条件的方块数
   const LEVELS = [
     { name: 'First words', quests: [
-      { say: 'Look. A tree.', target: LOGS, done: () => /(log|leaves|blossom|vine)$/.test($('label').dataset.name||$('label').textContent) },
+      { say: 'Look. A tree.', target: LOGS, done: () => /(log|leaves|blossom|vine|tree)$/.test($('label').dataset.name||$('label').textContent) },
       { say: 'Dig a log.', target: LOGS, count: g => sum(g, LOGS), n: 1, gain: true },
       { say: 'Open the bag.', key: 'E', done: () => !$('bag').classList.contains('off') },
       { say: 'Make planks.', count: g => sum(g, PLANKS), n: 4, gain: true, quiet: true },
@@ -292,7 +296,7 @@ window.Lang = (() => {
       { say: 'Build a wall. Put twelve planks.', count: g => placedIf(g, id => PLANKS.includes(id)), n: 12 },
       { say: 'Make a door.', done: g => Core.WOODS.some(w => inv(g, w.door) > 0) },
       { say: 'Put the door in your wall.', done: g => placedIf(g, id => !!Core.doorBase(id)) > 0, gift: 66, cheer: 'Good job! Here is a bed for you.' },
-      { say: 'Put your bed in your home.', done: g => placedIf(g, id => id === 66 || id === 67) > 0 },
+      { say: 'Put your bed in your home.', done: g => placedIf(g, id => Core.isBed(id)) > 0 },
       { say: 'Sleep in your bed at night.', count: () => (window.Home && Home.sleeps) || 0, n: 1 },
     ] },
   ];

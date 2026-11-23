@@ -1,3 +1,4 @@
+if(!process.argv[2]){console.log('跳过：需要传入 three r128 的路径，例如 node tests/pixel-hand.test.cjs /path/three-r128.cjs');process.exit(0);}
 const assert=require('assert'),fs=require('fs'),THREE=require(process.argv[2]),window={};
 new Function('THREE','window',fs.readFileSync('src/client/player/first-person-hand.js','utf8'))(THREE,window);
 for(const r of [.039,.038,.031,.035]){

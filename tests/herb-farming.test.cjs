@@ -10,3 +10,6 @@ console.log('Six herbs: seed probability, three stages, save/reload, mature harv
 
 for(const d of require('../src/client/world/cereal-crops.js').list){game.inv[d.seed]=1;set(0,1,0,98);set(0,2,0,0);assert(F.use(h,d.seed));assert.equal(get(0,2,0),d.young);F.tick(d.seconds);assert.equal(get(0,2,0),d.id);assert.equal(F.dug({x:0,y:2,z:0},d.id),d.product);assert.equal(game.inv[d.product],2);assert.ok(game.inv[d.seed]>=1);}
 console.log('Four cereals plant, grow, retain state, return grain and seeds.');
+const Core=require('../src/client/core/core.js');
+for(const d of R.defs){for(const [ratio,id] of [[.1,d.young],[.2999,d.young],[.3,d.growing],[.5999,d.growing],[.6,d.bud],[.9999,d.bud],[1,d.id]])assert.equal(R.stage(d,d.seconds*ratio),id,d.name+' '+ratio);assert.equal(R.byId(d.bud),d);assert(Core.BLOCKS[d.bud]);assert(Core.PASS.has(d.bud));}
+console.log('All 20 crops: small/tall/bud/ripe boundaries at 30/60/100%, bud IDs recognized and passable');

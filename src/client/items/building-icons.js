@@ -2,7 +2,9 @@
 (() => {
   let renderer;const materials=new WeakMap(),plantMaterials=new WeakMap();
   function create(id,texture){
-    let mat=materials.get(texture);if(!mat){mat=new THREE.MeshLambertMaterial({map:texture,alphaTest:.5,side:THREE.DoubleSide});materials.set(texture,mat);}
+    if(window.FlowerModel?.ids.includes(id))return FlowerModel.item(id);
+    if(window.WheatModel?.ids.includes(id))return WheatModel.item(id);
+    let mat=materials.get(texture);if(!mat){mat=new THREE.MeshLambertMaterial({map:texture,alphaTest:.5,side:THREE.DoubleSide});AmethystMaterial.decorate(mat,Core.ATLAS_TILES);materials.set(texture,mat);}
     const g=new THREE.Group(),tiles=Core.BLOCKS[id].tiles,tint=Core.GLASS_TINT&&Core.GLASS_TINT[id];
     if(tint){mat=new THREE.MeshLambertMaterial({map:texture,color:new THREE.Color(...tint),transparent:true,opacity:.7});mat.userData.iconOwned=true;} // 无框彩色玻璃：贴图是近白的，图标按颜色染、半透明
     const box=(w,h,d,x,y,z,ts=tiles)=>{
@@ -30,11 +32,12 @@
       const m=new THREE.MeshLambertMaterial({map:CherryMaterial.texture(),alphaTest:.45,side:THREE.DoubleSide});m.userData.iconOwned=true;
       for(let i=0;i<4;i++){const card=new THREE.Mesh(new THREE.PlaneGeometry(.95,.9),m);card.rotation.y=i*Math.PI/3;card.position.y=.5;g.add(card);}return g;
     }
+    if(Core.vineInfo(id)){card(127,.01,.99,.01,.99,.9,.9,.45);return g;} // 花藤：一片平的藤
     const P=Core.PLANTS[id];
     if(P||id>=68&&id<=73){
       if(P?.full){const q=P.quadrant;card(P.tile,q?q[0]*.5+.008:.008,q?q[0]*.5+.492:.992,q?(q[1]?.008:.508):.008,q?(q[1]?.492:.992):.992,.72,P.top,P.top/2);return g;}
       if(P){if(P.stem)card(29,.01,.99,.01,.49,.48,P.stem,P.stem/2);card(P.tile,P.qx*.5+.008,P.qx*.5+.492,P.qy?.008:.508,P.qy?.492:.992,.68,P.top-P.stem,(P.top+P.stem)/2);}
-      else if(id<=70){card(29,.01,.99,.01,.49,.5,.4,.2);card(29,.01,.99,.51,.99,.5,.4,.6,[0xd76f6a,0xe0c35e,0x859ccd][id-68]);}
+      else if(id<=70){const f=FlowerArt.BLOOMS[id];card(29,.01,.99,.01,.49,.5,.45,.225);card(FlowerArt.BLOOM_TILE,f.qx*.5+.01,f.qx*.5+.49,f.qy?.01:.51,f.qy?.49:.99,.46,.46,.6);} // 红黄蓝花：绿茎 + flower-art.js 画的花头
       else card(tiles[1],.01,.99,.01,.99,.8,.9,.45);
       return g;
     }
@@ -47,8 +50,8 @@
     }else if(id===74||id===75){
       box(.10,.60,.10,0,.3,0,9);box(.9,.48,.10,0,.8,0,46);
       for(const [w,x,y] of [[.52,-.08,.88],[.38,-.15,.76]])box(w,.025,.012,x,y,.056,6);
-    }else if(id===66||id===67){
-      for(let half=0;half<2;half++)for(const q of Core.bedParts(half===1,true)){
+    }else if(Core.isBed(id)){
+      for(let half=0;half<2;half++)for(const q of Core.bedParts(half===1,true,Core.bedOf(id))){
         box(q[3]-q[0],q[4]-q[1],q[5]-q[2],(q[0]+q[3])/2-.5,(q[1]+q[4])/2,(q[2]+q[5])/2+half-1,q[6]);
       }
     }else if(Core.isChest(id)){

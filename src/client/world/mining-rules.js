@@ -10,7 +10,7 @@
     80:['rock',16],81:['rock',2.4],82:['rock',5],83:['rock',12],84:['rock',9],85:['rock',9],86:['rock',9],
     90:['rock',4.5],91:['rock',4],92:['rock',4.4],93:['wood',1.8],94:['wood',1.8],95:['wood',1.8],
     // 60–73 门 窗 床 花 浆果丛 树苗
-    60:['wood',1.5],61:['wood',1.5],62:['wood',1.5],63:['wood',1.5],64:['sand',.6],65:['sand',.6],66:['wood',1.2],67:['wood',1.2],
+    60:['wood',1.5],61:['wood',1.5],62:['wood',1.5],63:['wood',1.5],64:['sand',.6],65:['sand',.6],66:['wood',1.2],67:['wood',1.2],680:['wood',1.2],...Object.fromEntries(Array.from({length:50},(_,i)=>[690+i,['wood',1.2]])),681:['wood',1.2],682:['wood',1.2],683:['wood',1.2],684:['wood',1.2],685:['wood',1.2],686:['wood',1.2],687:['wood',1.2],
     96:['sand',.8],97:['wood',1], // 荧光玻璃、冰灯
     74:['wood',.6],75:['wood',.6],76:['wood',2], // 告示牌、箱子
     116:['leaf',.15],117:['leaf',.15],118:['leaf',.15],179:['wood',.8],119:['leaf',.8],143:['leaf',.8],144:['leaf',.35],145:['leaf',.35],152:['leaf',.35], // 蘑菇、南瓜、西瓜、三种果树的树冠
@@ -24,6 +24,11 @@
     287:['sand',.5],288:['leaf',.3],289:['rock',4.8], // 岩浆（准星穿过它，挖不到）、炸药（引线点着时一下就能拿回来）、熔炉
   };
   for(const id of [...Array.from({length:16},(_,i)=>160+i),180,181,182,...Array.from({length:15},(_,i)=>184+i),...Array.from({length:56},(_,i)=>200+i)])blocks[id]=['wood',id<184?2.4:1.5];
+  const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+  for(const id of [...range(310,315),...range(330,341),...range(350,359),...range(370,389),...range(430,441),...range(650,657),...range(740,762)])blocks[id]=['leaf',.15]; // 药草、谷物和它们的幼苗：一碰就收；740–762 是新加的生长阶段（花苞、青穗、高苗、南瓜西瓜幼果）
+  for(const id of range(763,765))blocks[id]=blocks[89]||['leaf',.15]; // 竹笋、幼竹、青竹：和竹子一样
+  for(const id of [299,...range(460,465),...range(470,487),...range(500,523),...range(600,605),...range(610,612),...range(620,622)])blocks[id]=['rock',2.4]; // 铸币机、轨道炮、中继器、铁轨矿车、执行器：机器按石头算
+  for(let id=670;id<=673;id++)blocks[id]=['leaf',.2]; // 花藤
   // Unknown items, blocks, food and torches dig like bare hands.
   const tools={
     16:{rock:.5,wood:1.1,soil:.95,sand:1,leaf:1.2}, // wooden pick：比空手快一倍，比石镐慢一半多

@@ -626,7 +626,7 @@
     cam = [camera.position.x, camera.position.y, camera.position.z, dist];
     me.visible = dist > 0.9;                                                                                       // 镜头贴到身上时不画，免得看到脑袋内部
   }
-  addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && window.game && game.playing) set(!on); });
+  addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && window.game && game.playing) set(!on); });
   const controls = document.getElementById('settings-controls');
   if (controls) {
     controls.insertAdjacentHTML('afterbegin', '<h2>View</h2><label><input id="third" type="checkbox"> Third-person view <small>(press V to switch)</small></label>');

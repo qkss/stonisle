@@ -1,5 +1,12 @@
 // Transparent medicinal plant silhouettes, shared by world meshes and inventory icons.
 window.HerbMaterials={draw(ctx,size){
+ // Dedicated upper surfaces: radial lotus petals and concentric lingzhi cap rings.
+ for(const tile of [161,162]){
+  ctx.save();ctx.translate(tile*size,0);ctx.clearRect(0,0,size,size);ctx.scale(size/128,size/128);
+  if(tile===161){for(let ring=0;ring<2;ring++)for(let n=0;n<9;n++){ctx.save();ctx.translate(64,64);ctx.rotate(n*Math.PI*2/9+ring*.35);const g=ctx.createLinearGradient(0,0,0,-54);g.addColorStop(0,'#82aeb2');g.addColorStop(.5,'#e2efdf');g.addColorStop(1,'#fffce8');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(0,4);ctx.bezierCurveTo(-21,-20,-15,-43,0,-54+ring*16);ctx.bezierCurveTo(15,-43,21,-20,0,4);ctx.fill();ctx.restore();}ctx.fillStyle='#d9b655';ctx.beginPath();ctx.arc(64,64,7,0,Math.PI*2);ctx.fill();}
+  else{const g=ctx.createRadialGradient(51,48,4,64,64,58);g.addColorStop(0,'#b45b35');g.addColorStop(.45,'#773729');g.addColorStop(.8,'#b56e40');g.addColorStop(1,'#edc98b');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(64,64,57,46,-.2,0,Math.PI*2);ctx.fill();for(let n=1;n<6;n++){ctx.strokeStyle=n%2?'#ebbb7766':'#612f2a77';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(64,64,57*n/6,46*n/6,-.2,0,Math.PI*2);ctx.stroke();}}
+  ctx.restore();
+ }
  for(let k=0;k<6;k++){
   ctx.save();ctx.translate((87+k)*size,0);ctx.clearRect(0,0,size,size);ctx.scale(size/128,size/128);
   const leaf=(x,y,a,w,h,c)=>{ctx.save();ctx.translate(x,y);ctx.rotate(a);const gr=ctx.createLinearGradient(-w,0,w,0);gr.addColorStop(0,c);gr.addColorStop(.5,'#94ac79');gr.addColorStop(1,'#345843');ctx.fillStyle=gr;ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-w,-h*.55,0,-h);ctx.quadraticCurveTo(w,-h*.5,0,0);ctx.fill();ctx.strokeStyle='#c5c99d88';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-h*.9);ctx.stroke();ctx.restore();};

@@ -18,8 +18,8 @@ console.log('木种ID、保存恢复、开门通行、采集、楼梯朝向、�
 const vm=require('vm'),fs=require('fs');
 const world=new C.World(()=>new Uint8Array(16*16*64)),elements={};
 const el=()=>({addEventListener(){},appendChild(x){return x;},classList:{contains(){return false;}},children:[],innerHTML:''});
-const game={world,p:{x:20,y:20,z:20},yaw:0,inv:{},setBlock:(...a)=>world.set(...a),give(id,n){this.inv[id]=(this.inv[id]||0)+n;},renderBag(){}};
-const homeCtx={window:{},Core:C,game,Lang:{say(){},item:String},localStorage:{getItem(){return JSON.stringify({chests:{'2,2,2':{3:7}}});},setItem(){}},document:{createElement:el,head:el(),getElementById(id){return elements[id]||(elements[id]=el());}},setInterval(){}};
+const game={world,p:{x:20,y:20,z:20},yaw:0,inv:{},setBlock:(...a)=>world.set(...a),give(id,n){this.inv[id]=(this.inv[id]||0)+n;},renderBag(){},saveNow(){return true;}};
+const homeCtx={window:{},Core:C,URLSearchParams,location:{search:''},game,Lang:{say(){},item:String},localStorage:{getItem(){return JSON.stringify({chests:{'2,2,2':{3:7}}});},setItem(){}},document:{createElement:el,head:el(),getElementById(id){return elements[id]||(elements[id]=el());}},setInterval(){}};
 vm.runInNewContext(fs.readFileSync('src/client/world/home.js','utf8'),homeCtx);const home=homeCtx.window.Home;
 for(const w of C.WOODS){
  world.set(0,0,0,3);world.set(0,1,0,0);world.set(0,2,0,0);game.inv[w.door]=2;
@@ -29,7 +29,7 @@ for(const w of C.WOODS){
  assert.equal(home.dug({x:2,y:2,z:2},w.chest),w.chest);
 }
 assert.equal(game.inv[3],7,'拆箱保留物品');
-const src=fs.readFileSync('src/client/core/game.js','utf8'),start=src.indexOf('  function hits()'),end=src.indexOf('  const keys =',start);
+const src=fs.readFileSync('src/client/core/game.js','utf8'),start=src.indexOf('  function hits('),end=src.indexOf('  const keys =',start);
 const pc={Core:C,p:{x:.5,y:1,z:1.4},v:{y:0},W:.3,PH:1.8,world:{get(x,y,z){return y===0?3:x===0&&y===1&&z===0?217:0;}},solid:id=>id!==0&&id!==5&&!C.PASS.has(id)};
 vm.runInNewContext(src.slice(start,end),pc);pc.move('z',-.4);pc.move('y',-.1);assert(Math.abs(pc.p.y-1.5)<.002,'玩家走上半高台阶并落在真实顶面');
 console.log('门放置/开关/回收、箱内物品回收及玩家半格步进测试通过');

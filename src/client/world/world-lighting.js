@@ -28,15 +28,19 @@
     const key=cache();material.customProgramCacheKey=()=>key+'-sky-access-v3'+(exposure?'-object':'-terrain');
   }
   const LAMP=.8,GLOW=.7; // GLOW：灯烘在周围方块上的亮度上限（原来 .9）。 // 灯的实时光源：周围的方块已经有烘进网格的灯光了，这一份只用来照亮动物和手里的东西，不用太亮（原来 2.4）
+  // 火把照多远：RANGE 是照到的最远距离，DECAY 越小亮度随距离掉得越慢。原来是 12 格、1.25：3 格外只剩 70%、6 格外 42%，
+  // 再乘上方块侧面和墙角本来就压暗的颜色，看起来只有贴着火把的那一格是亮的。现在 3 格 86%、6 格 72%、10 格 52%，贴着的那一格亮度不变。
+  const TORCH_RANGE=18,TORCH_DECAY=.8;
   const HELD_TORCH=1.4,PLACED_TORCH=1.1; // 火把的亮度。原来都是 3.4，近处的浅色石头会被照得发白刺眼；想再亮或再暗改这两个数
   window.WorldLighting=class {
     constructor(scene,world){
-      this.world=world;world.lighting=true;this.scene=scene;this.emitters=new Map();this.clock=0;this.shadowClock=0;this.lampChunks=new Map();this.lavaChunks=new Map();
-      this.torch=this.add('held-torch',{color:0xffb65e,intensity:0,range:12});
-      this.torch.decay=1.25; // Broad, soft falloff keeps the floor and side walls readable.
+      this.world=world;world.lighting=true;this.scene=scene;this.emitters=new Map();this.clock=0;this.lampChunks=new Map();this.lavaChunks=new Map();
+      this.torch=this.add('held-torch',{color:0xffb65e,intensity:0,range:TORCH_RANGE});
+      this.torch.decay=TORCH_DECAY; // Broad, soft falloff keeps the floor and side walls readable.
       this.placed=Array.from({length:4},(_,i)=>this.add('placed-'+i,{intensity:0,range:7}));
       this.lavaLights=Array.from({length:4},(_,i)=>{const l=this.add('lava-'+i,{color:0xff8735,intensity:0,range:11});l.decay=1.2;return l;});
-      this.torch.castShadow=true;this.torch.shadow.mapSize.set(256,256);this.torch.shadow.camera.near=.1;this.torch.shadow.camera.far=12;this.torch.shadow.bias=-.002;this.torch.shadow.normalBias=.025;
+      // ponytail: 手持火把不投影子。原来的立方体阴影在中、高画质下把火把的光几乎全挡掉（只剩轮廓边上一圈亮），低画质没有阴影反而正常。
+      // 代价是火把的光会透过墙（墙上的火把一直如此）；要影子得重新做并在浏览器里调偏移。
     }
     add(id,{color=0xffbc70,intensity=1,range=7}={}){
       if(this.emitters.has(id))return this.emitters.get(id);
@@ -99,7 +103,7 @@
       this.clock+=dt;this.torch.position.copy(position);
       LAMP_DAY.value=1-.75*Math.max(0,Math.min(1,Number.isFinite(daylight)?daylight:0));
       const nearby=[...this.lampChunks.values()].flat().filter(p=>p.distanceToSquared(position)<324).sort((a,b)=>a.distanceToSquared(position)-b.distanceToSquared(position));
-      this.placed.forEach((lamp,i)=>{const source=nearby[i],torch=source&&source.torch;lamp.intensity=source?(torch?PLACED_TORCH*this.torchScale(source,daylight)*(1+.045*Math.sin(this.clock*7+i)+.025*Math.sin(this.clock*13.7+i)):LAMP):0;lamp.distance=torch?14:7;lamp.decay=torch?1:2;if(source)lamp.position.copy(source);});
+      this.placed.forEach((lamp,i)=>{const source=nearby[i],torch=source&&source.torch;lamp.intensity=source?(torch?PLACED_TORCH*this.torchScale(source,daylight)*(1+.045*Math.sin(this.clock*7+i)+.025*Math.sin(this.clock*13.7+i)):LAMP):0;lamp.distance=torch?TORCH_RANGE:7;lamp.decay=torch?TORCH_DECAY:2;if(source)lamp.position.copy(source);});
       const molten=[...this.lavaChunks.values()].flat().filter(p=>p.distanceToSquared(position)<400).sort((a,b)=>a.distanceToSquared(position)-b.distanceToSquared(position));
       const chosen=[];for(const p of molten){if(chosen.every(q=>p.distanceToSquared(q)>6.25))chosen.push(p);if(chosen.length===this.lavaLights.length)break;}
       this.lavaLights.forEach((lamp,i)=>{const p=chosen[i];if(!p){lamp.intensity=0;return;}lamp.position.copy(p);
@@ -107,7 +111,6 @@
         lamp.intensity=2.0*(.35+.65*this.torchScale(p,daylight))*pulse;
       });
       this.torch.intensity=on?HELD_TORCH*this.torchScale(position,daylight)*(1+.045*Math.sin(this.clock*7)+.025*Math.sin(this.clock*13.7)+.018*Math.sin(this.clock*3.2)):0;
-      if(on && this.clock-this.shadowClock>.12){this.shadowClock=this.clock;return true;}return false;
     }
     // 手和手里的工具画在单独的小场景里（game.js 的 handScene），世界里的火把/灯照不到它们；按点光源同样的衰减算眼睛这里有多亮，交给手的补光。
     localAt(pos){let sum=0;for(const l of [...this.placed,...this.lavaLights])if(l.intensity>0){const d=l.position.distanceTo(pos);if(d<l.distance)sum+=l.intensity*Math.pow(1-d/l.distance,l.decay);}return sum;}

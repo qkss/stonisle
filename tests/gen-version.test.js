@@ -5,6 +5,7 @@ const assert = require('assert'), C = require('../src/client/core/core.js');
 const print = gen => { let h = 2166136261; for (let cx = -6; cx <= 6; cx++) for (let cz = -6; cz <= 6; cz++) { const d = C.genChunk(cx, cz, gen); for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; } return h; };
 const V1 = 2711228264;
 assert.strictEqual(print(1), V1, '第 1 版的生成结果变了');
+assert.strictEqual(print(2), 3529989360, '第 2 版的生成结果变了'); // 线上 e179a6c 的版本
 // 新手村周围：不管要哪一版，出来的都是第 1 版
 const home = C.genChunk(2, 0), same = C.genChunk(2, 0, 1); assert.ok(home.every((b, i) => b === same[i]), '新手村周围必须固定用第 1 版');
 // 动过的区块记下版本；旧存档没记的按第 1 版

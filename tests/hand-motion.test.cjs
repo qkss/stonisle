@@ -1,4 +1,5 @@
 // Usage: node hand-motion.test.cjs /path/to/three-r128.cjs
+if(!process.argv[2]){console.log('跳过：需要传入 three r128 的路径，例如 node tests/hand-motion.test.cjs /path/three-r128.cjs');process.exit(0);}
 const assert=require('assert'),fs=require('fs'),THREE=require(process.argv[2]),window={};
 new Function('THREE','window',fs.readFileSync('src/client/player/hand-motion.js','utf8'))(THREE,window);
 const {rig,update,angles}=window.HandMotion;

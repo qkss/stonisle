@@ -1,0 +1,18 @@
+{
+  "text": "Hi! I am Wick! Look! A rabbit! Come on, let us explore!",
+  "voice": "af_sky",
+  "speed": 1.03,
+  "fx": [
+    "pitch",
+    "800",
+    "highpass",
+    "130",
+    "treble",
+    "-3",
+    "lowpass",
+    "8200",
+    "gain",
+    "-n",
+    "-4"
+  ]
+}

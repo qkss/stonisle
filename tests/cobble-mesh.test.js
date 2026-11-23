@@ -3,13 +3,13 @@ const Core = require('../src/client/core/core');
 const empty = () => new Uint8Array(Core.CH * Core.CH * Core.H);
 const world = new Core.World(empty);
 world.set(2, 20, 2, 158);
-const mesh = Core.meshChunk(world, 0, 0).solid;
-assert.deepEqual(mesh, Core.meshChunk(world, 0, 0).solid);
+const mesh = Core.meshChunk(world, 0, 0).cobble;
+assert.deepEqual(mesh, Core.meshChunk(world, 0, 0).cobble);
 for (const key of ['pos', 'nor', 'uv', 'col']) assert([...mesh[key]].every(Number.isFinite));
 const ys = [...mesh.pos].filter((_, i) => i % 3 === 1);
 assert(Math.max(...ys) > 21.02 && Math.max(...ys) < 21.08);
 const restored = new Core.World(empty, JSON.parse(JSON.stringify(world.edits)));
-assert.deepEqual(mesh.pos, Core.meshChunk(restored, 0, 0).solid.pos);
+assert.deepEqual(mesh.pos, Core.meshChunk(restored, 0, 0).cobble.pos);
 const model = Core.cobbleModel();
 assert(model.idx.every(i => i >= 0 && i < model.pos.length / 3));
 for (let i = 0; i < model.idx.length; i += 3) {
@@ -30,6 +30,6 @@ const seam = (m,x) => {
   }
   return [...points].sort();
 };
-const left=seam(Core.meshChunk(seamWorld,0,0).solid,16),right=seam(Core.meshChunk(seamWorld,1,0).solid,0);
+const left=seam(Core.meshChunk(seamWorld,0,0).cobble,16),right=seam(Core.meshChunk(seamWorld,1,0).cobble,0);
 assert(left.length>3);assert.deepEqual(left,right);
 console.log('Chunk boundary: matching stone heights, normals and colors.');

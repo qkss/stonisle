@@ -3,7 +3,7 @@ const assert = require('assert');
 const { CH, H, AIR, STONE, World, meshChunk, raycast, genChunk } = require('../src/client/core/core.js');
 
 const empty = () => new Uint8Array(CH * CH * H);
-const faces = m => m.solid.idx.length / 6;
+const faces = m => (m.solid.idx.length + (m.flora ? m.flora.idx.length : 0)) / 6; // 花草贴片单独一组（flora），一起算
 
 // 隐藏面剔除
 let w = new World(empty);
@@ -69,10 +69,10 @@ assert.strictEqual(biomes.size, 3, '草原/沙漠/雪原都能出现');
   assert.ok(lit > 0.95, '灯旁的地面恢复亮度：' + lit);
 }
 
-// 非整格方块：门是一个薄长方体（6 个面），花是两片交叉的面、分茎和花两段、正反都画（8 个面）；旁边的石头不因为它们而少画面
+// 非整格方块：门是一个薄长方体（6 个面），花是两片交叉的茎（正反 4 个面）加一片斜朝上的花头（正反 2 个面）和根部一圈贴地的叶子（正反 2 个面）；旁边的石头不因为它们而少画面
 {
   const w = new World(empty); w.set(5, 5, 5, 60); w.set(8, 5, 5, 68);
-  assert.strictEqual(faces(meshChunk(w, 0, 0)), 6 + 8, '门 6 面 + 花 8 面');
+  assert.strictEqual(faces(meshChunk(w, 0, 0)), 6 + 8, '门 6 面 + 花 8 面（茎 4 面 + 斜花头 2 面 + 根部叶子 2 面）');
   w.set(5, 4, 5, STONE);
   assert.strictEqual(faces(meshChunk(w, 0, 0)), 6 + 8 + 6, '门下面的石头六个面都画（门看得穿）');
   assert.ok(C.PASS.has(62) && !C.PASS.has(60) && C.PASS.has(68), '开着的门和花可以走过去，关着的门不行');

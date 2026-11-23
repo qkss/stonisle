@@ -7,15 +7,15 @@ assert.equal(light.skyAt(0,5,0),.015);assert.equal(light.skyAt(0,11,0),1);
 world.get=(x,y,z)=>y===10?50:0;assert.equal(light.skyAt(0,5,0),1,'玻璃透天光');
 world.get=()=>0;assert.equal(light.skyAt(0,0,0),1);
 for(let i=0;i<100;i++){light.update(.016,true,new V(),0);assert.ok(light.torch.intensity>1.27&&light.torch.intensity<1.53,'闪烁幅度小且连续');}
-light.update(.016,false,new V(),0);assert.equal(light.torch.intensity,0,'切走火把立即关闭光源');assert.equal(light.torch.distance,12);
+light.update(.016,false,new V(),0);assert.equal(light.torch.intensity,0,'切走火把立即关闭光源');assert.equal(light.torch.distance,18);
 light.update(.016,true,new V(),1);assert.ok(light.torch.intensity>.12&&light.torch.intensity<.16,'露天白天火把降到约一成');
 world.get=(x,y,z)=>y===10?3:0;light.update(.016,true,new V(),1);assert.ok(light.torch.intensity>1.27,'白天有屋顶的洞穴火把不减亮');
 world.get=()=>0;
-assert.equal(light.torch.shadow.camera.far,light.torch.distance,'阴影覆盖完整照明范围');
+assert(!light.torch.castShadow,'手持火把不投影子');
 assert.ok(Math.pow(1-4/light.torch.distance,light.torch.decay)>.5,'四格距离仍保留一半以上光强');
 assert.equal(light.add('held-torch'),light.torch,'同名光源复用');
 const mounted=new V(0,0,0);mounted.torch=true;light.lampChunks.set('torch:test',[mounted]);
-light.update(.016,false,new V(),0);assert.equal(light.placed[0].distance,14);assert.equal(light.placed[0].decay,1);assert.ok(light.placed[0].intensity>1,'放置火把独立照明');
+light.update(.016,false,new V(),0);assert.equal(light.placed[0].distance,18);assert.equal(light.placed[0].decay,.8);assert.ok(light.placed[0].intensity>1,'放置火把独立照明');
 light.update(.016,false,new V(),1);assert.ok(light.placed[0].intensity<.13,'露天白天墙上火把同样减亮');
 world.get=(x,y,z)=>y===10?3:0;light.update(.016,false,new V(),1);assert.ok(light.placed[0].intensity>1,'白天洞穴的放置火把仍然明亮');
 light.lampChunks.clear();light.update(.016,false,new V(),0);assert.equal(light.placed[0].intensity,0,'移除后关闭放置光源');

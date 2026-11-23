@@ -5,7 +5,7 @@ window.Home = (() => {
   const DOOR = 60, PANE = 64, BED = 66, BUSH = 71, BUSH0 = 72, SAPLING = 73, SIGN = 74, CHEST = 76, BERRY = 32, LOG = 6, LEAF = 7, DAY = 600;
   const FOOD = { [BERRY]: 2, 112: 2, 115: 3, 177: 3, 178: 3, 256: 3, 257: 2, 258: 2 }; // 苹果、芒果、香蕉各回 3 点；葡萄、荔枝各回 2 点
   const isSign = b => b === 74 || b === 75, $ = id => document.getElementById(id);
-  const isDoor = b => !!Core.doorBase(b), isBed = b => b === 66 || b === 67, isFlower = b => b >= 68 && b <= 70;
+  const isDoor = b => !!Core.doorBase(b), isBed = b => Core.isBed(b), isFlower = b => b >= 68 && b <= 70;
   const get = (x, y, z) => game.world.get(x, y, z), key = c => c.x + ',' + c.y + ',' + c.z;
   const wick = text => Lang.say(text, false, 1.4);
 
@@ -15,7 +15,7 @@ window.Home = (() => {
   const visiting=window.Net&&Net.guest;
   if(visiting)st={...(Net.state.home||{})};
   st.grow=st.grow||{};st.leaves=st.leaves||0;st.chests=st.chests||{};st.signs=st.signs||{};
-  const save=()=>{if(homePreview)return;if(!visiting){try{localStorage.setItem(homeKey,JSON.stringify(st));}catch(e){}game.saveNow();}if(window.Net)Net.home({signs:st.signs,chests:st.chests});};
+  const save=()=>{let ok;if(homePreview)return;if(!visiting){try{localStorage.setItem(homeKey,JSON.stringify(st));}catch(e){}ok=game.saveNow();}if(window.Net)Net.home({signs:st.signs,chests:st.chests});return ok;}; // 返回存档结果；没存（预览/做客）就是 undefined
   function seedChest(c,items,token){
     if(visiting)return false;st.seeded ||= {};if(st.seeded[token])return false;
     const k=key(c);st.chests[k] ||= {};for(const [id,n] of Object.entries(items))st.chests[k][id]=(st.chests[k][id]||0)+n;
@@ -43,19 +43,19 @@ window.Home = (() => {
     if(resting||game.dead)return;
     personalBed=[h.x,h.y,h.z];
     try{localStorage.setItem(bedKey,JSON.stringify(personalBed));}catch(e){wick('Could not save your respawn point.');return;}
-    st.bed=personalBed;if(!bedPreview)save();
-    const saved=game.saveNow();
+    st.bed=personalBed;let saved=bedPreview?undefined:save();
+    if(saved===undefined)saved=game.saveNow();
     if(visiting)Net.checkpoint();
     const night=game.dayK<.1, safe=!game.mobs.some(m=>m.type.hostile&&Math.hypot(m.x-game.p.x,m.z-game.p.z)<16);
     const alone=!window.Net?.connected;
-    const start=performance.now(),ns=get(h.x,h.y,h.z)===67;
+    const start=performance.now(),ns=get(h.x,h.y,h.z)===Core.bedOf(get(h.x,h.y,h.z))?.ns;
     resting={start,h,ns};
     const el=document.createElement('div');el.style='position:fixed;inset:0;z-index:70;pointer-events:auto;display:grid;place-items:center;color:#eadbc1;font:18px system-ui;background:#090c16;opacity:0;transition:opacity .65s';
     el.textContent=saved===false?'Save failed — respawn point recorded':visiting?'Respawn point set · Saving with host…':'Respawn point set · Resting…';document.body.append(el);
     setTimeout(()=>{el.style.opacity='1';},500);
-    setTimeout(()=>{
-      if(alone&&night&&safe&&!game.dead){game.time=(Math.floor(game.time/DAY)+1)*DAY+12;st.sleeps=(st.sleeps||0)+1;if(!bedPreview)save();}
-      const ok=game.saveNow();el.textContent=ok===false?'Could not save. Please try again.':'Respawn point set';el.style.opacity='0';
+    setTimeout(()=>{let ok;
+      if(alone&&night&&safe&&!game.dead){game.time=(Math.floor(game.time/DAY)+1)*DAY+12;st.sleeps=(st.sleeps||0)+1;if(!bedPreview)ok=save();}
+      if(ok===undefined)ok=game.saveNow();el.textContent=ok===false?'Could not save. Please try again.':'Respawn point set';el.style.opacity='0';
     },1600);
     setTimeout(()=>{resting=null;el.remove();},2300);
   }
@@ -84,6 +84,7 @@ window.Home = (() => {
   }
   // 对着方块右键（h = 准星所指，id = 手里的物品）。返回 true 表示这次右键已经处理了，游戏不要再按普通方块去放
   function use(h, id) {
+    if(window.TreeFarming?.plant(h,id))return true;
     if (h) {
       const b = get(h.x, h.y, h.z);
       if (isDoor(b)) { // 开 / 关：上下两格一起换
@@ -106,6 +107,12 @@ window.Home = (() => {
     if (!h || !(game.inv[id] > 0) || !(h.n[0] || h.n[1] || h.n[2])) return false;
     const x = h.x + h.n[0], y = h.y + h.n[1], z = h.z + h.n[2], ns = alongZ();
     if (Core.doorBase(id)) {const base=Core.doorBase(id);return put([[x,y,z],[x,y+1,z]],base+(ns?0:1),id);}       // 门板横在玩家面前
+    if(Core.vineInfo(id)){ // 花藤：只能贴在墙的侧面上
+      if(h.n[1]!==0){wick('Put the flower vine on a wall.');return true;}
+      const block=Core.VINE+[[0,0,1],[-1,0,0],[0,0,-1],[1,0,0]].findIndex(n=>n[0]===h.n[0]&&n[2]===h.n[2]);
+      if(!Core.vineSupported(get,x,y,z,Core.vineInfo(block))){wick('It needs a solid wall.');return true;}
+      return put([[x,y,z]],block,id);
+    }
     const ladder=Core.ladderInfo(id);
     if(ladder){
       if(h.n[1]!==0){wick('Place a ladder on a wall.');return true;}
@@ -136,9 +143,10 @@ window.Home = (() => {
       if (game.inv[SIGN] < had && !write(x + ',' + y + ',' + z)) { game.setBlock(x, y, z, 0); game.inv[SIGN]++; }
       return true;
     }
-    if (id === BED) { // 床顺着玩家面朝的方向伸出去一格
+    const bed = Core.BEDS.find(e => e.id === id);
+    if (bed) { // 床顺着玩家面朝的方向伸出去一格（每种床一对 id：东西向、南北向）
       const dx = ns ? 0 : (Math.sin(game.yaw) < 0 ? 1 : -1), dz = ns ? (Math.cos(game.yaw) > 0 ? -1 : 1) : 0;
-      return put([[x, y, z], [x + dx, y, z + dz]], ns ? 67 : 66, BED);
+      return put([[x, y, z], [x + dx, y, z + dz]], ns ? bed.ns : bed.id, id);
     }
     if (isFlower(id) || id === SAPLING || id === BUSH) {
       const soil = get(x, y - 1, z);
@@ -153,7 +161,9 @@ window.Home = (() => {
 
   // 挖掉一格之后（这一格已经是空气）。返回应该进背包的物品
   function dug(h, id) {
+    const seed=window.TreeFarming?.dug(h,id);if(seed!==undefined)return seed;
     if (isDoor(id)) { for (const oy of [1, -1]) if (get(h.x, h.y + oy, h.z)===id) { game.setBlock(h.x, h.y + oy, h.z, 0); break; } return Core.doorBase(id); }
+    if(Core.vineInfo(id))return Core.VINE;
     const ladder=Core.ladderInfo(id);if(ladder)return Core.WOODS[ladder.wood].ladder;
     const stair=Core.stairInfo(id);if(stair)return Core.WOODS[stair.wood].stairs;
     const slab=Core.slabInfo(id);if(slab){const item=Core.WOODS[slab.wood].slab;if(slab.half===2)game.give(item,1);return item;}
@@ -161,7 +171,7 @@ window.Home = (() => {
     if (isBed(id)) { // 另一半也拿走；这张床不再是重生点
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (get(h.x + dx, h.y, h.z + dz) === id) { game.setBlock(h.x + dx, h.y, h.z + dz, 0); break; }
       if (st.bed && Math.abs(st.bed[0] - h.x) + Math.abs(st.bed[2] - h.z) <= 1 && st.bed[1] === h.y) { delete st.bed; save(); }
-      return BED;
+      return Core.bedOf(id).id;
     }
     if (id === BUSH || id === BUSH0 || id === SAPLING) { delete st.grow[key(h)]; save(); return id === SAPLING ? SAPLING : BUSH; }
     if (isSign(id)) { delete st.signs[key(h)]; save(); return SIGN; }
@@ -239,7 +249,7 @@ window.Home = (() => {
       StationInventory.dropTarget(b,(id,n,src)=>{if(src.kind==='chest'&&src.index===i)return 0;const accepted=insertChest(i,id,n,src.kind==='chest'?src.index:-1);if(accepted)setTimeout(flushChest,0);return accepted;});$('chestGrid').append(b);
     }
   }
-  function openChest(h){initChest();chestKey=key(h);st.chests[chestKey] ||= {};st.chestSlots ||= {};const saved=st.chestSlots[chestKey],total={};for(const v of saved||[])if(v)total[v.id]=(total[v.id]||0)+v.n;const items=st.chests[chestKey];if(!saved||Object.keys({...total,...items}).some(id=>(total[id]||0)!==(items[id]||0)))st.chestSlots[chestKey]=Array.from({length:SLOTS},(_,i)=>{const id=Object.keys(items)[i];return id?{id:+id,n:items[id]}:null;});chestRoot.hidden=false;game.furnaceModal(true);chestBag.reset();$('chestNote').textContent='点击左侧背包物品即可存入。';drawChest();chestRoot.querySelector('.station-close').focus();}
+  function openChest(h){window.CombatAudio?.chest?.();initChest();chestKey=key(h);st.chests[chestKey] ||= {};st.chestSlots ||= {};const saved=st.chestSlots[chestKey],total={};for(const v of saved||[])if(v)total[v.id]=(total[v.id]||0)+v.n;const items=st.chests[chestKey];if(!saved||Object.keys({...total,...items}).some(id=>(total[id]||0)!==(items[id]||0)))st.chestSlots[chestKey]=Array.from({length:SLOTS},(_,i)=>{const id=Object.keys(items)[i];return id?{id:+id,n:items[id]}:null;});chestRoot.hidden=false;game.furnaceModal(true);chestBag.reset();$('chestNote').textContent='点击左侧背包物品即可存入。';drawChest();chestRoot.querySelector('.station-close').focus();}
   function closeChest(){if(!chestKey)return;chestKey=null;chestRoot.hidden=true;game.saveNow();game.furnaceModal(false);}
   setInterval(()=>{if(!chestKey)return;const [x,y,z]=chestKey.split(',').map(Number);if(!Core.isChest(game.world.get(x,y,z))||Math.hypot(game.p.x-x-.5,game.p.y-y,game.p.z-z-.5)>7||game.dead)closeChest();},300);
 

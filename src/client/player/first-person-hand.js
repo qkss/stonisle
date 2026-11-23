@@ -1,6 +1,6 @@
 // 第一人称的右手和前臂：方块风格，和世界、工具、联机小人是同一种画法。
 // 坐标和原来一致：工具的握柄沿 +y 穿过原点，手握在 y≈0.08–0.24；+z 朝向镜头，+x 是屏幕右边；前臂从手腕伸向右下方、画面之外。
-// create(carry, shaftRadius)：carry=true 是托着方块的摊开手掌，否则是握住握柄的拳头。
+// create(carry, shaftRadius)：carry='side' 是从侧面捏住方块，carry=true 是托着方块的摊开手掌，否则是握住握柄的拳头。
 (() => {
   const mat = c => new THREE.MeshLambertMaterial({ color: c });
   const materials=window.ExplorerHandMaterials;
@@ -158,6 +158,17 @@
   window.FirstPersonHand = { paint, update, create(carry = false, shaftRadius = 0.035) {
     if(currentStyle?.slim)return slimHand(carry,shaftRadius);
     const group = new THREE.Group();
+    if (carry === 'side') { // 从侧面拿方块：方块在手的左边（x −.2…0、y .05….25），手掌竖着贴住方块右侧，四指从顶上扣过去，拇指压在朝镜头的那一面
+      box(group, 0.036, 0.15, 0.14, 0.018, 0.13, 0, SKIN);
+      for (let i = 0; i < 4; i++) {
+        const z = -0.057 + i * 0.038, reach = i === 3 ? 0.045 : 0.06;
+        box(group, 0.032, 0.05, 0.032, 0.016, 0.225, z, SKIN2);                     // 第一节：顺着侧面往上
+        box(group, reach, 0.03, 0.032, 0.02 - reach / 2 - 0.004, 0.262, z, SKIN2);   // 第二节：扣过顶边，搭在方块顶上
+      }
+      box(group, 0.085, 0.034, 0.036, -0.028, 0.115, 0.118, SKIN2, -0.35);          // 拇指：斜着压在前面
+      group.userData.wristPoint = [0.03, 0.07, 0.0]; group.userData.side = true;
+      return group;
+    }
     if (carry) { // 摊开的手掌托着方块：掌心朝上，四指向前并微微翘起，拇指在右侧
       box(group, 0.17, 0.036, 0.15, 0.03, 0.098, 0.055, SKIN);
       for (let i = 0; i < 4; i++) {

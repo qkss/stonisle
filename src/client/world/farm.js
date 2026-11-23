@@ -20,6 +20,12 @@
   const burning = (until, now) => until > now, stoke = (until, now, sec) => Math.min(now + FIRE_MAX, Math.max(until || 0, now) + sec); // 添柴后烧到什么时候
   if (typeof document === 'undefined') { module.exports = { ripe, soil, nearWater, SEED, FUEL, COOK, burning, stoke }; return; }
 
+  const BUD = {...Core.FLOWER_BUDS,...Core.FRUIT_BUDS}, BUD_OF = Object.fromEntries(Object.entries(BUD).map(([f, b]) => [b, +f])); // 花：幼苗 → 花苞（长到一半）→ 盛开
+  const flowerStages=Core.FLOWER_STAGES||{};
+  const singleOf=Object.fromEntries(Object.entries(flowerStages).map(([id,s])=>[s[2],+id]));
+  const stage=(id,f)=>flowerStages[id]?.[f>=1?3:f>=.6?2:f>=.3?1:0]??(f>=1?id:f>=.6&&BUD[id]?BUD[id]:f>=.3?760:SPROUT);
+  const growing = b => !!singleOf[b] || b === SPROUT || b===760 || !!BUD_OF[b];
+  const back = c => c.f || !SEED_OF[c.to] ? c.to : SEED_OF[c.to]; // 没长成就挖掉：种子种的还你种子，花移栽的还你那朵花
   const KEY = 'stonisle.farm';
   let st; try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { st = {}; }
   st.crops = st.crops || {}; st.bamboo = st.bamboo || {}; st.fires = st.fires || {}; // fires：篝火的位置 → 烧到什么时候（游戏时间）
@@ -50,6 +56,7 @@
       game.setBlock(w[0], w[1], w[2], 0); swap(id, FILL[id]); if (game.scoop) game.scoop(true, w);
       return true;
     }
+    if(POUR[id]&&h){const p=get(h.x,h.y,h.z)===98?{x:h.x,y:h.y+1,z:h.z}:h;if(game.herbState.crops[key(p.x,p.y,p.z)]){if(window.Net?.guest)return true;const plan=automationPlan(p,'water',id);if(plan){plan.apply();swap(id,POUR[id]);game.saveNow();}return true;}}
     if (POUR[id]) { // 装了水的桶：倒在准星指着的那一面外
       if (!h || !(h.n[0] || h.n[1] || h.n[2])) return true;
       const x = h.x + h.n[0], y = h.y + h.n[1], z = h.z + h.n[2], b = get(x, y, z);
@@ -69,8 +76,8 @@
       }
       return wick(lit ? 'Hold meat to cook it.' : 'It needs wood.'), true;
     }
-    if (id === FERT) { // 肥料：幼苗马上长成
-      const c = b === SPROUT && st.crops[key(h.x, h.y, h.z)];
+    if (id === FERT) { // 肥料：幼苗、花苞马上长成
+      const c = growing(b) && st.crops[key(h.x, h.y, h.z)];
       if (!c) return wick('Use this on a little plant.'), true;
       game.setBlock(h.x, h.y, h.z, c.to); delete st.crops[key(h.x, h.y, h.z)]; spend(id); save();
       return true;
@@ -80,14 +87,21 @@
       if (!top || !soil(b)) return wick('Seeds need dirt.'), true;
       if (get(x, y, z)) return true;
       if (b !== FARM) game.setBlock(h.x, h.y, h.z, FARM);
-      game.setBlock(x, y, z, SPROUT); st.crops[key(x, y, z)] = { to: SEED[id], t: game.time }; spend(id); save();
+      game.setBlock(x, y, z, stage(SEED[id],0)); st.crops[key(x, y, z)] = { to: SEED[id], t: game.time }; spend(id); save();
       wick(nearWater(get, h.x, h.y, h.z) ? 'It is near water. It will grow fast.' : 'A seed! Water helps it grow.');
+      return true;
+    }
+    if (BUD[id] && !free()) { // 生存模式里放花 = 栽下去：先是幼苗，再长花苞，最后盛开（创造模式直接放开好的花）
+      if (!top || !soil(b)) return wick('It needs dirt.'), true;
+      if (get(x, y, z)) return true;
+      game.setBlock(x, y, z, stage(id,0)); st.crops[key(x, y, z)] = { to: id, t: game.time, f: 1 }; spend(id); save();
+      wick('You planted a flower. Watch it grow!');
       return true;
     }
     if (Core.PLANTS[id] && id !== SPROUT) { // 直接放花和竹子：要放在土上；竹子还能接在竹子上
       if (!top || !(soil(b) || (id===311&&b===15) || (id === BAMBOO && b === BAMBOO))) return wick('It needs dirt.'), true;
       if (get(x, y, z)) return true;
-      game.setBlock(x, y, z, id); spend(id);
+      game.setBlock(x, y, z, id===BAMBOO&&soil(b)&&!free()?763:id); spend(id);
       if (id === BAMBOO && b !== BAMBOO) { st.bamboo[key(x, y, z)] = game.time; save(); }
       return true;
     }
@@ -95,20 +109,21 @@
   }
 
   function dug(h, id) { // 这一格已经是空气了
+    window.TreeFarming?.leafLoot(h,id);
     const herb=window.HerbFarming?.dug(h,id);if(herb!==undefined)return herb;
     const k = key(h.x, h.y, h.z);
     if (FRUIT[id]) return FRUIT[id];                // 结果的树叶：摘到 1 个果子，叶子不留（免得摆回去再摘）
     if (id === FIRE) { delete st.fires[k]; save(); flames(); return FIRE; }
-    if (id === SPROUT) { const c = st.crops[k]; delete st.crops[k]; save(); return c ? SEED_OF[c.to] : 0; }
+    if (growing(id)) { const c = st.crops[k]; delete st.crops[k]; save(); return c ? back(c) : BUD_OF[id] || singleOf[id] || 0; }
     if (SEED_OF[id]) { game.give(SEED_OF[id], get(h.x, h.y - 1, h.z) === FARM ? 2 : 1); return id; }
-    if (id === BAMBOO) { // 上面的竹节一起掉下来
+    if (id === BAMBOO || id>=763&&id<=765) { // 上面的竹节一起掉下来
       delete st.bamboo[k]; save();
       for (let y = h.y + 1; get(h.x, y, h.z) === BAMBOO; y++) { game.setBlock(h.x, y, h.z, 0); game.give(BAMBOO, 1); }
       return BAMBOO;
     }
     if (id === FARM || id === GRASS || id === DIRT) { // 脚下的土没了：上面的幼苗变回种子
       const up = key(h.x, h.y + 1, h.z), c = st.crops[up];
-      if (c && get(h.x, h.y + 1, h.z) === SPROUT) { game.setBlock(h.x, h.y + 1, h.z, 0); game.give(SEED_OF[c.to], 1); delete st.crops[up]; save(); }
+      if (c && growing(get(h.x, h.y + 1, h.z))) { game.setBlock(h.x, h.y + 1, h.z, 0); game.give(back(c), 1); delete st.crops[up]; save(); }
       return id === FARM ? DIRT : undefined; // 耕地挖起来是泥土；草地和泥土照原来的规则
     }
     return undefined;
@@ -146,12 +161,15 @@
     for (const k in st.crops) {
       const [x, y, z] = k.split(',').map(Number), c = st.crops[k], b = get(x, y, z);
       if (b === undefined) continue;                                           // 那一片还没载入
-      if (b !== SPROUT) { delete st.crops[k]; changed = true; continue; }      // 那里已经不是幼苗了
-      if (ripe(game.time - c.t, nearWater(get, x, y - 1, z))) { game.setBlock(x, y, z, c.to); delete st.crops[k]; changed = true; }
+      if (!growing(b)) { delete st.crops[k]; changed = true; continue; }      // 那里已经不是幼苗/花苞了
+      const age = game.time - c.t, wet = nearWater(get, x, y - 1, z);
+      if (ripe(age, wet)) { game.setBlock(x, y, z, c.to); delete st.crops[k]; changed = true; }
+      else {const fraction=age/(wet?GROW/2:GROW),next=stage(c.to,fraction);if(next!==b)game.setBlock(x,y,z,next);} // 长到一半：冒出花苞
     }
     for (const k in st.bamboo) {
       const [x, y, z] = k.split(',').map(Number), b = get(x, y, z);
       if (b === undefined) continue;
+      if(b>=763&&b<=765){const age=game.time-st.bamboo[k],next=age>=BAMBOO_STEP*3?BAMBOO:age>=BAMBOO_STEP*1.8?765:age>=BAMBOO_STEP*.9?764:763;if(next!==b){game.setBlock(x,y,z,next);changed=true;if(next===BAMBOO)st.bamboo[k]=game.time;}continue;}
       if (b !== BAMBOO) { delete st.bamboo[k]; changed = true; continue; }
       if (game.time - st.bamboo[k] < BAMBOO_STEP) continue;
       let n = 1; while (get(x, y + n, z) === BAMBOO) n++;
@@ -168,11 +186,15 @@
     if(mode==='seed'){
       if(b&&!vacant||!soil(base))return null;
       if(d&&item===d.seed)return plan([[p.x,p.y-1,p.z,98],[p.x,p.y,p.z,d.young]],{id:item,n:1},[],()=>{hs.crops[k]={id:d.id,age:0};});
-      if(SEED[item])return plan([[p.x,p.y-1,p.z,98],[p.x,p.y,p.z,99]],{id:item,n:1},[],()=>{st.crops[k]={to:SEED[item],t:game.time};save();});
+      if(SEED[item])return plan([[p.x,p.y-1,p.z,98],[p.x,p.y,p.z,stage(SEED[item],0)]],{id:item,n:1},[],()=>{st.crops[k]={to:SEED[item],t:game.time};save();});
+    }
+    if(mode==='water'&&POUR[item]&&base===98){
+      const c=hs.crops[k];if(!d||!c||b===d.id||(c.waterUntil||0)>game.time)return null;
+      return plan([],{id:item,n:1},[{id:POUR[item],n:1}],()=>{c.waterUntil=game.time+120;});
     }
     if(mode==='fertilize'&&item===105){
       const c=hs.crops[k];if(d&&c&&b!==d.id){const age=Math.min(d.seconds,c.age+d.seconds*.35);return plan([[p.x,p.y,p.z,H.stage(d,age)]],{id:105,n:1},[],()=>{c.age=age;});}
-      if(b===99&&st.crops[k])return plan([[p.x,p.y,p.z,st.crops[k].to]],{id:105,n:1},[],()=>{delete st.crops[k];save();});
+      if(growing(b)&&st.crops[k])return plan([[p.x,p.y,p.z,st.crops[k].to]],{id:105,n:1},[],()=>{delete st.crops[k];save();});
     }
     if(mode==='harvest'){
       if(d&&b===d.id){const loot=H.loot(d,!!hs.crops[k],hs.transplants[k],Math.random()),outputs=[{id:d.product||d.id,n:d.product?3:1}];if(loot.seeds)outputs.push({id:d.seed,n:loot.seeds});return plan([[p.x,p.y,p.z,0]],null,outputs,()=>{delete hs.crops[k];delete hs.transplants[k];});}
@@ -180,5 +202,5 @@
     }
     return null;
   }
-  window.Farm = { use, dug, automationPlan };
+  window.Farm = { use, dug, automationPlan, stage };
 })();
