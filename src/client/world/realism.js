@@ -30,7 +30,20 @@
   // 方块：法线图 + 高光图，和贴图集逐格对齐
   const GLASS_TILE = 17; // 有框玻璃（50）：High 档框是拉丝铝型材——core.js 画成立体的铝条，这里给铝条上材质（偏冷银灰、细拉丝、窄而亮的高光、映天光），框里画的两道反光去掉，换成真的玻璃面（glassPane）
   const ROCK = [3, 9, 10, 11, 12, 13, 14, 51, 52, 55, 56, 57, 58, 80, 81, 82, 83, 84, 85, 86, 90, 91, 92, 154, 155, 156, 157, 158]; // 石头、砖、矿、水泥一类：有点微光
-  function surfaces(atlas, TS, tiles) {
+  function surfaces(atlas, TS, tiles, capabilities) {
+    // CanvasTexture is resized by Three.js, but DataTexture is not. Keep whole
+    // atlas tiles within the GPU limit before deriving normals/height/specular.
+    // Otherwise failed uploads sample black, turning normals into (-1,-1,-1).
+    const limit = capabilities.maxTextureSize || 4096;
+    const size = Math.min(TS, Math.floor(limit / tiles));
+    if (size < 1) throw new RangeError('Block atlas exceeds the GPU texture limit');
+    if (size !== TS) {
+      const resized = document.createElement('canvas');
+      resized.width = size * tiles; resized.height = size;
+      const context = resized.getContext('2d');
+      for (let t = 0; t < tiles; t++) context.drawImage(atlas, t * TS, 0, TS, TS, t * size, 0, size, size);
+      atlas = resized; TS = size;
+    }
     const W = atlas.width, H = atlas.height, src = atlas.getContext('2d').getImageData(0, 0, W, H).data;
     const lum = new Float32Array(W * H); for (let i = 0; i < W * H; i++) lum[i] = (src[i * 4] * .299 + src[i * 4 + 1] * .587 + src[i * 4 + 2] * .114) / 255;
     const rock = new Set(); for (const id of ROCK) for (const t of Core.BLOCKS[id]?.tiles || []) rock.add(t);
@@ -57,7 +70,9 @@
       nrm[i] = (nx / len * .5 + .5) * 255; nrm[i + 1] = (-ny / len * .5 + .5) * 255; nrm[i + 2] = (1 / len * .5 + .5) * 255; nrm[i + 3] = hgt[x + y * W] * 255; // a：高度（视差用）
       const s = t === GLASS_TILE ? .95 * 255 : (isRock ? .32 : .07) * (.45 + .55 * lum[x + y * W]) * 255; spec[i] = spec[i + 1] = spec[i + 2] = s; spec[i + 3] = isRock ? 255 : 0; // a：要不要做视差（石头类）
     }
-    const tex = data => { const d = new THREE.DataTexture(data, W, H, THREE.RGBAFormat); d.magFilter = THREE.NearestFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.needsUpdate = true; return d; };
+    // WebGL 1 cannot mipmap an NPOT atlas; WebGL 2 can.
+    const mipmaps = !!capabilities.isWebGL2 || ((W & (W - 1)) === 0 && (H & (H - 1)) === 0);
+    const tex = data => { const d = new THREE.DataTexture(data, W, H, THREE.RGBAFormat); d.magFilter = THREE.NearestFilter; d.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; d.generateMipmaps = mipmaps; d.needsUpdate = true; return d; };
     return { normalMap: tex(nrm), specularMap: tex(spec) };
   }
   function blockMaterial(tex, atlasTiles) {
@@ -117,8 +132,8 @@
           }`);
     };
     m.customProgramCacheKey = () => 'realism-blocks-pom8';
-    m.refresh = (atlas, TS) => { // 换材质包、重画贴图集之后重新算
-      const old = [m.normalMap, m.specularMap], s = surfaces(atlas, TS, atlasTiles); m.normalMap = s.normalMap; m.specularMap = s.specularMap; m.needsUpdate = true;
+    m.refresh = (atlas, TS, capabilities = {}) => { // 换材质包、重画贴图集之后重新算
+      const old = [m.normalMap, m.specularMap], s = surfaces(atlas, TS, atlasTiles, capabilities); m.normalMap = s.normalMap; m.specularMap = s.specularMap; m.needsUpdate = true;
       for (const t of old) t?.dispose();
     };
     return m;

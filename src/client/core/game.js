@@ -592,7 +592,7 @@
   for (const m of [foliage.lit, foliage.grassLit, foliage.cherryLit]) Realism.lambert(m, { leaf: 1.1 }); // 树叶、草丛、樱花：High 档逆光透亮
   const paneMat = Realism.glassPane(); // 8：玻璃面（只在 High 档显示，setHQ 里开关）
   const matFor = w => w === 8 ? paneMat : w === 0 && ultra ? MATS[1][8] : (w === 6 || w === 7) && !ultra ? MATS[1][0] : MATS[1][w];
-  const refreshSurfaces = () => { if (ultra && atlas.width > 1) { blocksUltra.refresh(atlas, TS); blocksUltra.stale = false; } else blocksUltra.stale = true; };
+  const refreshSurfaces = () => { if (ultra && atlas.width > 1) { blocksUltra.refresh(atlas, TS, renderer.capabilities); blocksUltra.stale = false; } else blocksUltra.stale = true; };
   const post = new PostFX(renderer);
   for(const materials of MATS)WaterMaterial.decorate(materials[1],ATLAS_TILES);
   const lighting=new WorldLighting(scene,world);
