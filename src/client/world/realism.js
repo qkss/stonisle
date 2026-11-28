@@ -30,6 +30,8 @@
   // 方块：法线图 + 高光图，和贴图集逐格对齐
   const GLASS_TILE = 17; // 有框玻璃（50）：High 档框是拉丝铝型材——core.js 画成立体的铝条，这里给铝条上材质（偏冷银灰、细拉丝、窄而亮的高光、映天光），框里画的两道反光去掉，换成真的玻璃面（glassPane）
   const ROCK = [3, 9, 10, 11, 12, 13, 14, 51, 52, 55, 56, 57, 58, 80, 81, 82, 83, 84, 85, 86, 90, 91, 92, 154, 155, 156, 157, 158]; // 石头、砖、矿、水泥一类：有点微光
+  // Dry masonry/rough stone: keep crystals, metal, polished stone and marble distinct.
+  const ROUGH_STONE = [3, 9, 10, 51, 55, 81, 90, 91, 92, 154, 157, 158];
   function surfaces(atlas, TS, tiles, capabilities) {
     // CanvasTexture is resized by Three.js, but DataTexture is not. Keep whole
     // atlas tiles within the GPU limit before deriving normals/height/specular.
@@ -47,6 +49,7 @@
     const W = atlas.width, H = atlas.height, src = atlas.getContext('2d').getImageData(0, 0, W, H).data;
     const lum = new Float32Array(W * H); for (let i = 0; i < W * H; i++) lum[i] = (src[i * 4] * .299 + src[i * 4 + 1] * .587 + src[i * 4 + 2] * .114) / 255;
     const rock = new Set(); for (const id of ROCK) for (const t of Core.BLOCKS[id]?.tiles || []) rock.add(t);
+    const rough = new Set(); for (const id of ROUGH_STONE) for (const t of Core.BLOCKS[id]?.tiles || []) rough.add(t);
     // 高度图：明暗稍微糊一下（去掉颗粒噪点），每格自己拉满 0–1，再开个方让石头顶部圆鼓、缝隙窄而深
     const hgt = new Float32Array(W * H), R = Math.max(1, TS >> 6);
     for (let t = 0; t < tiles; t++) {
@@ -59,16 +62,16 @@
     }
     const nrm = new Uint8Array(W * H * 4), spec = new Uint8Array(W * H * 4), k = 2.4 * TS / 64, fw = TS * 4 / 64; // k：起伏强度按每格像素数换算；fw：玻璃框的宽度
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const t = Math.floor(x / TS), tx = x - t * TS, i = (x + y * W) * 4, isRock = rock.has(t);
+      const t = Math.floor(x / TS), tx = x - t * TS, i = (x + y * W) * 4, isRock = rock.has(t), isRough = rough.has(t);
       const at = (dx, dy) => (isRock ? hgt : lum)[t * TS + ((tx + dx + TS) % TS) + ((y + dy + TS) % TS) * W]; // 每格自己循环，不串到隔壁格；石头类用高度图，法线和视差对得上
       let nx, ny;
       if (t === GLASS_TILE) { // 玻璃框（铝型材）：外侧朝外倾、内侧朝玻璃倾，受光时有明暗过渡
         const d = [tx + .5, TS - tx - .5, y + .5, TS - y - .5], e = Math.min(...d), side = d.indexOf(e), f = e / fw, c = f < .22 ? -.65 : f > .78 ? .45 : 0; // 铝型材：中间平，两边窄窄一道倒角
         nx = side === 0 ? c : side === 1 ? -c : 0; ny = side === 2 ? c : side === 3 ? -c : 0; // c<0 在外侧：法线背离玻璃；c>0 在内侧：朝向玻璃
-      } else { nx = -(at(1, 0) - at(-1, 0)) * k * (isRock ? 1.6 : 1); ny = -(at(0, 1) - at(0, -1)) * k * (isRock ? 1.6 : 1); }
+      } else { nx = -(at(1, 0) - at(-1, 0)) * k * (isRough ? .4 : isRock ? 1.6 : 1); ny = -(at(0, 1) - at(0, -1)) * k * (isRough ? .4 : isRock ? 1.6 : 1); }
       const len = Math.hypot(nx, ny, 1);
       nrm[i] = (nx / len * .5 + .5) * 255; nrm[i + 1] = (-ny / len * .5 + .5) * 255; nrm[i + 2] = (1 / len * .5 + .5) * 255; nrm[i + 3] = hgt[x + y * W] * 255; // a：高度（视差用）
-      const s = t === GLASS_TILE ? .95 * 255 : (isRock ? .32 : .07) * (.45 + .55 * lum[x + y * W]) * 255; spec[i] = spec[i + 1] = spec[i + 2] = s; spec[i + 3] = isRock ? 255 : 0; // a：要不要做视差（石头类）
+      const s = t === GLASS_TILE ? .95 * 255 : (isRough ? .05 : isRock ? .32 : .07) * (.45 + .55 * lum[x + y * W]) * 255; spec[i] = spec[i + 1] = spec[i + 2] = s; spec[i + 3] = isRock ? 255 : 0; // a：要不要做视差（石头类）
     }
     // WebGL 1 cannot mipmap an NPOT atlas; WebGL 2 can.
     const mipmaps = !!capabilities.isWebGL2 || ((W & (W - 1)) === 0 && (H & (H - 1)) === 0);

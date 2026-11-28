@@ -40,7 +40,7 @@
   }
   function material(atlasTiles) {
     const t = textures();
-    const m = new THREE.MeshPhongMaterial({ ...t, normalScale: new THREE.Vector2(.55, .55), specular: 0x3c3a36, shininess: 18, vertexColors: true });
+    const m = new THREE.MeshPhongMaterial({ ...t, normalScale: new THREE.Vector2(.35, .35), specular: 0x151412, shininess: 10, vertexColors: true });
     const UV = `vec2(vUv.x * ${atlasTiles.toFixed(1)} - ${STONE_TILE.toFixed(1)}, vUv.y)`; // 贴图集第 3 格 → 0–1
     m.onBeforeCompile = shader => {
       const swap = name => THREE.ShaderChunk[name].replaceAll('vUv', 'COB_UV');

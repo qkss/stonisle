@@ -25,7 +25,7 @@ class Texture {
 const canvases = [];
 const THREE = { MeshPhongMaterial: Material, Vector2: class {}, DataTexture: Texture,
   RGBAFormat: 1, NearestFilter: 2, LinearFilter: 3, LinearMipmapLinearFilter: 4 };
-const ctx = { window: {}, THREE, Core: { BLOCKS: { 3: { tiles: [0] } } },
+const ctx = { window: {}, THREE, Core: { BLOCKS: { 3: { tiles: [0] }, 82: { tiles: [2] } } },
   document: { createElement: () => { const c = new Canvas(); canvases.push(c); return c; } } };
 vm.runInNewContext(fs.readFileSync('src/client/world/realism.js', 'utf8'), ctx);
 const { blockMaterial } = ctx.window.Realism;
@@ -61,4 +61,16 @@ test('WebGL 1 NPOT atlas uses a complete, non-mipmapped sampler and refresh disp
   material.refresh(atlas, 4, { maxTextureSize: 16, isWebGL2: true });
   assert.ok(old.every(t => t.disposed));
   assert.equal(material.normalMap.generateMipmaps, true);
+});
+
+
+test('rough stone retains weak highlights while amethyst keeps its separate finish', () => {
+  const material = blockMaterial({}, 3);
+  material.refresh(new Canvas(12, 4), 4, { maxTextureSize: 16, isWebGL2: true });
+  const data = material.specularMap.image.data;
+  const stone = data[0], crystal = data[8 * 4];
+  assert.ok(stone > 0, 'stone still has a subtle reflection');
+  assert.ok(crystal >= stone * 3.5, 'crystal keeps a stronger reflection than dry stone');
+  assert.equal(data[3], 255, 'stone keeps height/parallax');
+  assert.equal(data[8 * 4 + 3], 255, 'crystal keeps height/parallax');
 });

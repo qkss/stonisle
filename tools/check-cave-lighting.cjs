@@ -13,7 +13,7 @@ const errors=[];page.on('console',m=>{if(m.type()==='error'||/DataTexture is too
 await page.setContent('<body style="margin:0"></body>');
 if(process.env.THREE_JS_PATH)await page.addScriptTag({path:process.env.THREE_JS_PATH});
 else await page.addScriptTag({url:'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'});
-await page.evaluate(()=>window.Core={see:()=>false,BLOCKS:{3:{tiles:[0]}}});
+await page.evaluate(()=>window.Core={H:96,see:()=>false,BLOCKS:{3:{tiles:[0]}}});
 for(const file of ['world/realism.js','world/world-lighting.js','core/post-fx.js'])await page.addScriptTag({path:path.join(__dirname,'../src/client',file)});
 const results=await page.evaluate(webgl1=>{
 const canvas=document.createElement('canvas');
@@ -36,6 +36,7 @@ return {webgl2:r.capabilities.isWebGL2,maxSize:r.capabilities.maxTextureSize,nor
 },process.argv.includes('--webgl1'));console.log(results);
 assert.equal(results.webgl2,!process.argv.includes('--webgl1'),'requested WebGL path is active');
 assert.ok(results.normalWidth<=results.maxSize,'normal atlas must fit GPU');
+assert.ok(results.light>1,'covered fixture must retain full torch intensity');
 const samples={};
 for(const [name,mat,post] of [['medium','base',false],['material-only','ultra',false],['post-only','base',true],['ultra','ultra',true]]){
 samples[name]=await page.evaluate(({mat,post})=>{const f=fixture;f.walls.forEach(m=>m.material=f[mat]);if(post)f.post.begin();else f.r.setRenderTarget(null);f.r.render(f.scene,f.camera);if(post)f.post.end();const gl=f.r.getContext(),pixels=new Uint8Array(640*480*4);gl.readPixels(0,0,640,480,gl.RGBA,gl.UNSIGNED_BYTE,pixels);let sum=0,dark=0;for(let i=0;i<pixels.length;i+=4){const l=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];sum+=l;if(l<5)dark++;}return {mean:sum/(640*480),darkFraction:dark/(640*480),glError:gl.getError()};},{mat,post});console.log(name,samples[name]);assert.equal(samples[name].glError,0);await page.screenshot({path:path.join(output,name+'.png')});
