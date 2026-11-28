@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-28
+
+### Repository and design archive
+- Restore the local working copy's connection to `qkss/stonisle` and retain the existing Git history and GitHub Pages `.nojekyll` marker.
+- Archive the existing character concept art, Chang'e V1 backup, V2 texture/model studies and gameplay preview captures under `design/` and `previews/`. These are historical design references, not new runtime assets; older standalone preview HTML may reference paths from before the source-directory restructure.
+- Confirm the current runtime source matches upstream `383808a`, including Ctrl+V observer/walking switching, plant collision, vegetation distance detail and the two-second target-outline delay. The outline uses the existing animation-frame timestamp, with no per-block timers.
+- Use the existing `npm start` command for local development at `http://localhost:4174`.
+
+### Validation
+- `npm test`: 60 tests, 53 passed, 6 failed, 1 skipped. Running the same suite on upstream `383808a` produces the same six failures: `fruit-trees`, `gen-version`, `mining-rules`, `quest-gloss`, `selftest`, and `wood-building`. This archive commit does not change runtime code or tests; these existing failures remain unresolved.
+- The optional Three.js flower-LOD test is skipped without `STONISLE_THREE_PATH`.
+
 ## 2026-11-22
 
 - Give roses upright layered cup-shaped petals and lilies flared trumpet petals with gently recurved tips. Reduce head tilt for these species while retaining their individual directions and wind sway.
