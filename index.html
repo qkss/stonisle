@@ -373,7 +373,7 @@
     clearTimeout(settle); if (pageLoaded && imgDone >= imgTotal) settle = setTimeout(finish, 350); // 图片是一批接一批请求的：安静 0.35 秒才算真的到齐
   }
   function finish() { if (finished) return; finished = true; bar.style.width = '100%'; box.style.opacity = 0; setTimeout(() => box.remove(), 450); }
-  window.__loadTotal = n => { scriptTotal = n; }; window.__loadStep = () => { scripts++; if (scripts >= scriptTotal) pageLoaded = true; /* 脚本到齐就算就绪，不等字体、配音清单这些用到才要的东西 */ show(); };
+  window.__loadTotal = n => { scriptTotal = n; }; window.__loadStep = () => { scripts++; if (scripts >= scriptTotal && !pageLoaded) { pageLoaded = true; setTimeout(finish, 4000); } /* 脚本到齐就算就绪，不等字体、配音清单这些用到才要的东西；贴图最多再等 4 秒，慢网下先进游戏、贴图随后补上 */ show(); };
   // 游戏里的材质都是用 new Image() 读的：包一层，数一数发出去几张、回来几张（内嵌的 data: 图不算）
   const Native = window.Image, src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   window.Image = function (w, h) {
