@@ -132,7 +132,8 @@
  const api={plan,plots,roofLights,expansion,outerTown,perimeterGrade,wallFoundations};if(typeof module!=='undefined'){module.exports=api;return;}root.CastleTown=api;
  api.letteringReady=false;
  const inscriptionFont=new FontFace('Castle Calligraphy','url(assets/fonts/MaShanZheng-Regular.ttf)');
- inscriptionFont.load().then(font=>document.fonts.add(font)).catch(()=>{}).finally(()=>{api.letteringReady=true;});
+ // 书法字体有 5.9MB，只在真要画城门牌匾时才开始下载（新手村用不到）。lettering() 触发下载并返回是否已就绪。
+ let letteringStarted=false;api.lettering=()=>{if(!letteringStarted){letteringStarted=true;inscriptionFont.load().then(font=>document.fonts.add(font)).catch(()=>{}).finally(()=>{api.letteringReady=true;});}return api.letteringReady;};
  // Stone inscriptions are world geometry, lit by the same sun/torches as the gate.
  function gateInscriptions(g,label="云岚城",customDefinitions){
   const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=256;
@@ -165,7 +166,7 @@
  api.gateInscriptions=gateInscriptions;
  let ready=false,farmers=[],inscriptions=[],time=0,grow=0;
  api.update=function(dt){
-  const g=window.game;if(!g?.castleWorld||!window.Avatar||!api.letteringReady)return;
+  const g=window.game;if(!g?.castleWorld||!window.Avatar||!api.lettering())return;
   if(!ready){
    if(!window.Net?.guest){if(g.guardState.townVersion!==1){g.setBlocks(plan());g.guardState.townVersion=1;}if(g.guardState.expansionVersion!==1){g.setBlocks(expansion());g.guardState.expansionVersion=1;if(window.Home){Object.assign(Home.state.signs,{'-15,32,72':'Supply shop','10,32,72':'Market shop','-34,32,8':'Guest house','-34,32,22':'Guest house'});}}if(g.guardState.roofLights!==1){g.setBlocks(roofLights());g.guardState.roofLights=1;}if(g.guardState.treasureVersion!==1&&window.Home){g.setBlocks([[0,40,-9,57],[0,41,-9,196]]);Home.seedChest({x:0,y:41,z:-9},{83:6,84:4,85:4,86:4,130:12,292:12,111:8,134:4,135:2,141:2,19:1},'castle-third-floor-v1');g.guardState.treasureVersion=1;}
     if(g.guardState.blueprintVersion!==1&&window.Home){if(!Core.isChest(g.world.get(0,41,-9)))g.setBlock(0,41,-9,196);Home.seedChest({x:0,y:41,z:-9},{293:1},'castle-shotgun-blueprint-v1');g.guardState.blueprintVersion=1;}

@@ -20,6 +20,22 @@
       let plant=plantMaterials.get(texture);if(!plant){plant=mat.clone();plant.vertexColors=true;plantMaterials.set(texture,plant);}
       const m=new THREE.Mesh(geo,plant);m.position.y=y;g.add(m);return m;
     };
+    if(id===179){
+      const material=color=>{const m=new THREE.MeshLambertMaterial({color});m.userData.iconOwned=true;return m;};
+      const bark=material(0x674027),end=material(0xc99355),char=material(0x33251e);
+      // Four crossed logs, with exposed end grain and charred bark.
+      for(const [x,y,z,angle] of [[0,.13,-.13,.65],[0,.13,.13,.65],[0,.26,-.08,-.65],[0,.26,.12,-.65]]){
+        const log=new THREE.Group();log.position.set(x,y,z);log.rotation.y=angle;
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(.085,.095,.83,8),bark);body.rotation.z=Math.PI/2;log.add(body);
+        for(const side of [-1,1]){const cap=new THREE.Mesh(new THREE.CircleGeometry(.077,12),end);cap.rotation.y=side*Math.PI/2;cap.position.x=side*.419;log.add(cap);
+          const ring=new THREE.Mesh(new THREE.TorusGeometry(.043,.006,4,12),char);ring.rotation.y=side*Math.PI/2;ring.position.x=side*.421;log.add(ring);}
+        for(const z of [-.044,.044]){const stripe=new THREE.Mesh(new THREE.BoxGeometry(.64,.012,.012),char);stripe.position.set(0,.079,z);log.add(stripe);}g.add(log);
+      }
+      const flame=(color,scale,x,y,z)=>{const shape=new THREE.Shape();shape.moveTo(0,0);shape.bezierCurveTo(-.35,.03,-.32,.27,-.22,.43);shape.quadraticCurveTo(-.20,.28,-.12,.31);shape.bezierCurveTo(-.12,.50,.12,.59,.04,.83);shape.bezierCurveTo(.34,.64,.12,.40,.24,.47);shape.bezierCurveTo(.42,.18,.29,.01,0,0);
+        const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide});m.userData.iconOwned=true;const f=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:true,bevelSize:.012,bevelThickness:.008,bevelSegments:1,steps:1}),m);f.scale.setScalar(scale);f.position.set(x,y,z);g.add(f);};
+      flame(0xd94213,.83,0,.27,.02);flame(0xff8f1d,.65,.015,.28,.12);flame(0xffe18a,.39,.01,.29,.19);
+      return g;
+    }
     if(QuantumRailgunCore.isBlock(id)){for(const q of QuantumRailgunCore.wholeParts(id)){const m=box(q[3]-q[0],q[4]-q[1],q[5]-q[2],(q[0]+q[3])/2-.5,(q[1]+q[4])/2,(q[2]+q[5])/2-.5,q[6]);if(q[7]!==undefined){m.material=mat.clone();m.material.color.set(q[7]);m.material.userData.iconOwned=true;}}return g;}
     if(id===158){
       const data=Core.cobbleModel(),geo=new THREE.BufferGeometry();

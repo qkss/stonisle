@@ -33,3 +33,17 @@ let active=true;const limitedWorld=new World(floor),limited=new WaterFlow(limite
 limitedWorld.set(15,1,8,WATER);limited.wake(15,1,8);settle(limited);assert.equal(limitedWorld.get(16,1,8),AIR,'不模拟未加载区块');
 limited.active=(x,z)=>x>=0&&x<32&&z>=0&&z<16;limited.activate(1,0);settle(limited);assert.equal(limitedWorld.get(16,1,8),WATER,'加载邻块后边界继续传播');
 console.log('水源、七格扩散、向下流、退水、存档、岸边缺口、区块边界与网格测试通过');
+// A spreading edge above a drop must not become taller just because it can fall.
+const cliff=new World(floor),cf=new WaterFlow(cliff);
+for(let x=-3;x<=0;x++)for(let z=-3;z<=3;z++)cliff.set(x,4,z,STONE);
+cliff.set(0,5,0,WATER);cf.wake(0,5,0);settle(cf);
+assert(cf.height(1,5,0)<=cf.height(0,5,0),'悬崖边流水不能高于供水源');
+assert(cf.corner(1,5,0)<=cf.height(0,5,0),'下落标记不能把水源外围角点抬高');
+assert.equal(cf.height(1,4,0),1,'瀑布内部仍然连续连接上方水柱');
+const high=new World(floor),hf=new WaterFlow(high);
+for(let x=-8;x<=8;x++)for(let z=-8;z<=8;z++)high.set(x,72,z,STONE);
+high.set(0,73,0,WATER);hf.wake(0,73,0);settle(hf);
+assert.equal(high.get(7,73,0),WATER,'64格以上空中测试场也应正常扩散');
+const restoredHigh=new WaterFlow(high,JSON.parse(JSON.stringify(hf.cells)));
+assert.equal(restoredHigh.height(6,73,0),hf.height(6,73,0),'高处流水存档不能丢失等级变成水源');
+console.log('悬崖边液面不反向抬高、瀑布连续、高处扩散与恢复测试通过');

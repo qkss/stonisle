@@ -13,3 +13,9 @@ const saved=new Hunger({value:0,starve:4});assert.equal(new Hunger(saved.toJSON(
 const immune=new Hunger({value:0});assert.equal(immune.tick(100,true,true),0);
 assert(food[273][0]>food[30][0]);for(const f of Object.values(food))assert(f[0]>0&&f[1]>0);
 console.log('Survival: depletion, slowing, starvation death, food recovery, save/load, creative immunity passed.');
+{
+  const {mode,gentle,GRACE_DAYS}=require('../src/client/core/survival');
+  assert.equal(mode({}),'beginner');assert.equal(mode({time:900}),'survival');assert.equal(mode({time:900,mode:'beginner'}),'beginner');assert.equal(mode({mode:'survival'}),'survival');
+  assert(gentle('beginner',60,600));assert(!gentle('beginner',GRACE_DAYS*600,600));assert(!gentle('survival',60,600));
+  console.log('Game mode: new worlds start in Beginner, old saves stay Survival, safe days end on time.');
+}

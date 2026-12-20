@@ -15,6 +15,10 @@ let state = { edits: {}, torches: {}, log: {}, home: null, time: 0 }; // 主机�
 const SharedDrops = require('../shared/shared-drops');
 let sharedDrops = new SharedDrops();
 const SharedTransit=require('../shared/shared-transit');let sharedTransit=new SharedTransit();
+const SharedChests=require('../shared/shared-chests');let sharedChests=new SharedChests();
+const ChestCore=require('../client/core/core');let chestWorld=null,chestWorldEdits=null;
+function chestBlock(x,y,z){if(chestWorldEdits!==state.edits){chestWorldEdits=state.edits;chestWorld=new ChestCore.World(undefined,state.edits);}const k=[x,y,z].join(',');return state.log[k]??(typeof state.edits[k]==='number'?state.edits[k]:chestWorld.get(x,y,z));}
+const SharedFurnaces=require('../shared/shared-furnaces');let sharedFurnaces=new SharedFurnaces();
 const clients = new Map();                               // id → { res, name, host }
 
 const isLocal = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
@@ -38,7 +42,7 @@ function body(req, limit) { // 读 JSON 请求体；超过上限直接断开
 function relay(from, sender, msg) { // 只转发认识的消息，字段逐个检查；访客发来的东西不能原样信
   if (!msg || typeof msg !== 'object') return;
   let out = null;
-  if (msg.t === 'p' && [msg.x, msg.y, msg.z, msg.yaw].every(num)) out = { t: 'p', x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, pitch: num(msg.pitch) ? Math.max(-1.6, Math.min(1.6, msg.pitch)) : 0, held: int(msg.held) ? msg.held : 0, bk: int(msg.bk) ? msg.bk : 0, ws: skin(msg.ws), bs: skin(msg.bs), cloak: int(msg.cloak) ? msg.cloak : 0, low: !!msg.low, sw: !!msg.sw, air: !!msg.air, dn: !!msg.dn };
+  if (msg.t === 'p' && [msg.x, msg.y, msg.z, msg.yaw].every(num)) out = { t: 'p', x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, pitch: num(msg.pitch) ? Math.max(-1.6, Math.min(1.6, msg.pitch)) : 0, held: int(msg.held) ? msg.held : 0, bk: int(msg.bk) ? msg.bk : 0, ws: skin(msg.ws), bs: skin(msg.bs), cloak: int(msg.cloak) ? msg.cloak : 0, low: !!msg.low, sw: !!msg.sw, air: !!msg.air, dn: !!msg.dn, cl: !!msg.cl };
   else if(sender.host&&msg.t==='transit'&&Array.isArray(msg.carts)&&int(msg.seq)&&msg.seq>(sender.transitSequence||0)){sender.transitSequence=msg.seq;state.transitState={carts:sharedTransit.publish(msg.carts)};broadcast({t:'transit',carts:state.transitState.carts});return;}
   else if(msg.t==='asignal'&&typeof msg.uid==='string'){const c=sharedTransit.carts.get(msg.uid),p=sender.position;if(c&&c.kind==='device'&&c.block===621&&p&&Math.hypot(p.x-c.node.x,p.y-c.node.y,p.z-c.node.z)<7)out={t:'asignal',uid:c.uid};}
   else if (msg.t === 'look' && msg.look && typeof msg.look === 'object' && Array.isArray(msg.gear)) out = { t: 'look', weaponSkin:['default','destiny','ember','frost'].includes(msg.weaponSkin)?msg.weaponSkin:'default', look: Object.fromEntries(['skin', 'style', 'hair', 'shirt', 'pants', 'skirt', 'size', 'acc', 'outfit'].map(k => [k, int(msg.look[k]) ? msg.look[k] : 0])), gear: msg.gear.slice(0, 4).map(v => int(v) && v >= 0 && v < 256 ? v : 0) }; // 角色形象和身上的装备
@@ -52,15 +56,17 @@ function relay(from, sender, msg) { // 只转发认识的消息，字段逐个�
   else if (sender.host && msg.t === 'loot' && typeof msg.to === 'string' && msg.items && typeof msg.items === 'object') out = { t: 'loot', to: msg.to, items: msg.items, sad: !!msg.sad };
   else if (sender.host && msg.t === 'hurt' && typeof msg.to === 'string' && num(msg.d)) out = { t: 'hurt', to: msg.to, d: msg.d, slow: !!msg.slow, push: Array.isArray(msg.push) && msg.push.slice(0, 2).every(num) ? msg.push.slice(0, 2) : null };
   else if (sender.host && msg.t === 'pkmode') { state.pk = !!msg.on; out = { t: 'pkmode', on: state.pk }; }
-  else if (msg.t === 'b' && [msg.x, msg.y, msg.z, msg.id].every(int) && msg.y >= 0 && msg.y < 96 && msg.id >= 0 && msg.id < 1024) {
+  else if (msg.t === 'b' && [msg.x, msg.y, msg.z, msg.id].every(int) && msg.y >= 0 && msg.y < 224 && msg.id >= 0 && msg.id < 1024) {
     out = { t: 'b', x: msg.x, y: msg.y, z: msg.z, id: msg.id };
     state.log[msg.x + ',' + msg.y + ',' + msg.z] = msg.id;
+    if([76,196,197,198].includes(msg.id)&&sharedChests.boxes.get([msg.x,msg.y,msg.z].join(','))?.removed)sharedChests.boxes.delete([msg.x,msg.y,msg.z].join(','));
   } else if (msg.t === 'tc' && typeof msg.k === 'string') { // 放下/收回火把；r 为空表示收回
-    const r = msg.r, ok = r && [r.x, r.y, r.z].every(int) && r.y > 0 && r.y < 96 && Array.isArray(r.n) && r.n.length === 3 && r.n.every(int) && r.n.reduce((a, b) => a + Math.abs(b), 0) === 1 && r.n[1] >= 0 && msg.k === r.x + ',' + r.y + ',' + r.z;
+    const r = msg.r, ok = r && [r.x, r.y, r.z].every(int) && r.y > 0 && r.y < 224 && Array.isArray(r.n) && r.n.length === 3 && r.n.every(int) && r.n.reduce((a, b) => a + Math.abs(b), 0) === 1 && r.n[1] >= 0 && msg.k === r.x + ',' + r.y + ',' + r.z;
     if (ok) { out = { t: 'tc', k: msg.k, r: { x: r.x, y: r.y, z: r.z, n: r.n } }; state.torches[msg.k] = out.r; }
     else if (r === null && /^-?\d+,\d+,-?\d+$/.test(msg.k)) { out = { t: 'tc', k: msg.k, r: null }; delete state.torches[msg.k]; }
   } else if (msg.t === 'h' && msg.d && typeof msg.d.signs === 'object' && typeof msg.d.chests === 'object') {
-    out = { t: 'h', d: { signs: msg.d.signs, chests: msg.d.chests } }; state.home = out.d;
+    if(sender.host)sharedChests.publish(msg.d);
+    out = { t: 'h', d: sharedChests.home(msg.d.signs) }; state.home = out.d;
   } else if (msg.t === 't' && sender.host && num(msg.time) && int(msg.seq) && msg.seq>(sender.clockSequence||0)) { sender.clockSequence=msg.seq; out = { t: 't', time: msg.time }; state.time = msg.time; }
   if(out&&out.t==='p')sender.position=out;
   if (out) broadcast({ from, ...out }, from);
@@ -71,6 +77,8 @@ function closeDoor() { // 主机关门：通知访客，然后断开
   for (const [id, c] of clients) if (!c.host) { emit(c, { t: 'closed' }); c.res.end(); clients.delete(id); }
 }
 
+setInterval(()=>{if(open&&sharedFurnaces.tick(.25)){state.furnaces=sharedFurnaces.snapshot();broadcast({t:'furnaces',d:state.furnaces});}},250).unref();
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), local = isLocal(req), host = local && url.searchParams.get('guest') !== '1'; // ?guest=1：在主机这台电脑上开第二个窗口当访客，测试用
   if (!local && !open) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('This world is closed.'); }
@@ -79,7 +87,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/net/open' && req.method === 'POST') {
       if (!host) return json(res, 403, {});
       const b = await body(req, 64 << 20);
-      if (b && b.on) { sharedTransit=new SharedTransit([...(b.transitState?.carts||[]),...Object.values(b.transitState?.devices||{})]);open = true; state = { transitState:{carts:sharedTransit.snapshot()},castleGuards:b.castleGuards||{}, exploration:b.exploration||null, edits: b.edits || {}, torches: b.torches && typeof b.torches === 'object' ? b.torches : {}, log: {}, home: b.home || null, time: +b.time || 0, world: String(b.world || '').slice(0, 32) }; } else closeDoor();
+      if (b && b.on) { sharedChests=new SharedChests(b.home||{});sharedFurnaces=new SharedFurnaces(b.furnaces||{});sharedTransit=new SharedTransit([...(b.transitState?.carts||[]),...Object.values(b.transitState?.devices||{})]);open = true; state = { furnaces:sharedFurnaces.snapshot(),transitState:{carts:sharedTransit.snapshot()},castleGuards:b.castleGuards||{}, exploration:b.exploration||null, edits: b.edits || {}, torches: b.torches && typeof b.torches === 'object' ? b.torches : {}, log: {}, home: sharedChests.home(b.home?.signs), time: +b.time || 0, world: String(b.world || '').slice(0, 32) }; } else closeDoor();
       return json(res, 200, { open, addrs: addrs() });
     }
     if (url.pathname === '/net/events') {
@@ -92,6 +100,8 @@ http.createServer(async (req, res) => {
       if(!host)emit(me,{t:'t',time:state.time});
       sharedDrops.prune(); emit(me,{t:'drops',items:[...sharedDrops.items.values()].map(d=>({...d,age:Date.now()-d.created}))});
       emit(me,{t:'transit',carts:sharedTransit.snapshot()});
+      emit(me,{t:'h',d:sharedChests.home(state.home?.signs)});
+      if(open)emit(me,{t:'furnaces',d:sharedFurnaces.snapshot()}); // 服务重启后主机会自动重连：门还没重新打开时别发空的熔炉表，否则会把主机存档里的熔炉清空
       clients.set(id, me); broadcast({ t: 'join', id, name: me.name, host }, id);
       req.on('close', () => { if (clients.get(id) === me) { clients.delete(id); broadcast({ t: 'leave', id }); } });
       return;
@@ -110,10 +120,30 @@ http.createServer(async (req, res) => {
       if(item)broadcast({t:'dropGone',key:item.key});
       return json(res,200,{item});
     }
+    if(url.pathname==='/net/furnace'&&req.method==='POST'){
+      const who=url.searchParams.get('id'),sender=clients.get(who);if(!sender)return json(res,403,{});
+      const b=await body(req,4096);if(!b)return json(res,400,{});
+      const cached=sharedFurnaces.results.has(who+':'+b.op),block=state.log[b.key]??state.edits[b.key];
+      if(!cached&&block!==undefined&&block!==289)return json(res,200,{ok:false,n:0});
+      const result=sharedFurnaces.transact(who,b,sender.position);
+      if(result.ok&&b.action==='pack'&&!cached){const [x,y,z]=b.key.split(',').map(Number);state.log[b.key]=0;broadcast({t:'b',x,y,z,id:0});}
+      state.furnaces=sharedFurnaces.snapshot();broadcast({t:'furnaces',d:state.furnaces});return json(res,200,{...result,furnaces:state.furnaces});
+    }
+    if(url.pathname==='/net/chest'&&req.method==='POST'){
+      const who=url.searchParams.get('id'),sender=clients.get(who);if(!sender)return json(res,403,{});
+      const b=await body(req,4096);if(!b)return json(res,400,{});
+      const cached=sharedChests.results.has(who+':'+b.op),key=b.key;
+      const xyz=typeof key==='string'&&/^-?\d+,\d+,-?\d+$/.test(key)?key.split(',').map(Number):null;
+      const block=xyz?chestBlock(...xyz):0;
+      if(!cached&&![76,196,197,198].includes(block))return json(res,200,{ok:false,n:0});
+      const result=sharedChests.transact(who,b,sender.position,chestBlock);
+      if(result.ok&&b.action==='pack'&&!cached){const [x,y,z]=key.split(',').map(Number);state.log[key]=0;broadcast({t:'b',x,y,z,id:0});}
+      state.home=sharedChests.home(state.home?.signs);broadcast({t:'h',d:state.home});return json(res,200,{...result,home:state.home});
+    }
     if(url.pathname==='/net/transit'&&req.method==='POST'){
       const who=url.searchParams.get('id'),sender=clients.get(who);if(!sender)return json(res,403,{});
       const b=await body(req,4096),cached=sharedTransit.results.has(who+':'+b?.op);
-      if(b?.action==='work'&&!cached){if(!sender.host||!Array.isArray(b.edits)||b.edits.length>4||!Array.isArray(b.expected)||b.expected.length!==b.edits.length||!b.edits.every(e=>Array.isArray(e)&&e.length===4&&e.every(int)&&e[1]>0&&e[1]<96&&e[3]>=0&&e[3]<1024)||!b.expected.every(e=>Array.isArray(e)&&e.length===4&&e.every(int)&&(!Object.hasOwn(state.log,e.slice(0,3).join(','))||state.log[e.slice(0,3).join(',')]===e[3])))return json(res,200,{ok:false,n:0,carts:sharedTransit.snapshot()});}
+      if(b?.action==='work'&&!cached){if(!sender.host||!Array.isArray(b.edits)||b.edits.length>4||!Array.isArray(b.expected)||b.expected.length!==b.edits.length||!b.edits.every(e=>Array.isArray(e)&&e.length===4&&e.every(int)&&e[1]>0&&e[1]<224&&e[3]>=0&&e[3]<1024)||!b.expected.every(e=>Array.isArray(e)&&e.length===4&&e.every(int)&&(!Object.hasOwn(state.log,e.slice(0,3).join(','))||state.log[e.slice(0,3).join(',')]===e[3])))return json(res,200,{ok:false,n:0,carts:sharedTransit.snapshot()});}
       const result=sharedTransit.transact(who,b||{},sender.position,sender.host);
       if(result.ok&&b.action==='work'&&!cached)for(const [x,y,z,id] of b.edits){state.log[[x,y,z].join(',')]=id;broadcast({t:'b',x,y,z,id});} 
 

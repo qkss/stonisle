@@ -17,6 +17,7 @@
         const p=this.stickPointer;if(!p||p.id!==e.pointerId)return;
         e.preventDefault();
         const dx=e.clientX-p.x,dy=e.clientY-p.y,length=Math.hypot(dx,dy);
+        p.moved=Math.max(p.moved,length);
         const distance=Math.min(length,p.radius),scale=length?distance/length:0;
         this.thumb.style.transform=`translate(${dx*scale}px,${dy*scale}px)`;
         const strength=Math.max(0,(distance/p.radius-.12)/.88);
@@ -59,7 +60,7 @@
           e.preventDefault();canvas.setPointerCapture(e.pointerId);
           this.stick.style.left=e.clientX+'px';this.stick.style.top=e.clientY+'px';
           this.stick.style.bottom='auto';this.stick.classList.add('active');
-          this.stickPointer={id:e.pointerId,x:e.clientX,y:e.clientY,radius:this.stick.getBoundingClientRect().width*.31};
+          this.stickPointer={id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now(),moved:0,radius:this.stick.getBoundingClientRect().width*.31};
           updateStick(e);return;
         }
         if(this.lookPointer)return;
@@ -76,14 +77,23 @@
         if(p.mining)actions.aimAt(e.clientX,e.clientY);else actions.look(e.clientX-p.x,e.clientY-p.y);p.x=e.clientX;p.y=e.clientY;
       });
       for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{
-        if(this.stickPointer?.id===e.pointerId)this.resetStick();
+        if(this.stickPointer?.id===e.pointerId){
+          const stick=this.stickPointer;this.resetStick();
+          if(e.type==='pointerup'&&stick.moved<=12&&Date.now()-stick.t<400)this.tap(stick.x,stick.y);
+          return;
+        }
         const p=this.lookPointer;if(p?.id!==e.pointerId)return;
         this.lookPointer=null;clearTimeout(this.pressTimer);
         if(p.mining){actions.dig(false);actions.aimAt(null);}
-        else if(e.type==='pointerup'&&p.moved<=12&&Date.now()-p.t<400&&actions.aimAt){actions.aimAt(p.sx,p.sy);actions.place();actions.aimAt(null);}
+        else if(e.type==='pointerup'&&p.moved<=12&&Date.now()-p.t<400&&actions.aimAt){this.tap(p.sx,p.sy);}
       });
       addEventListener('blur',()=>this.reset());
       document.addEventListener('visibilitychange',()=>{if(document.hidden)this.reset();});
+    }
+    tap(x,y){
+      if(!this.actions.playing()||!this.actions.aimAt)return;
+      this.actions.aimAt(x,y);
+      try{(this.actions.tap||this.actions.place)();}finally{this.actions.aimAt(null);}
     }
     stopEating(){clearTimeout(this.eatTimer);this.eatTimer=null;this.eatingId=0;document.querySelector('[data-action="place"]')?.classList.remove('eating');}
     refreshUse(){

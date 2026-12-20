@@ -1,7 +1,7 @@
 // Finite-distance voxel water. Only generated/placed water is a source;
 // propagated water retains a level in the save and can never become a source.
 (function(root){
-  const AIR=0,WATER=5,H=64,DIR=[[1,0],[-1,0],[0,1],[0,-1]],key=(x,y,z)=>`${x},${y},${z}`;
+  const AIR=0,WATER=5,H=typeof Core!=='undefined'?Core.H:224,DIR=[[1,0],[-1,0],[0,1],[0,-1]],key=(x,y,z)=>`${x},${y},${z}`;
   class WaterFlow {
     // opts.id / opts.max：同一套规则也用来流岩浆（id 287，最多流 3 格）；只有水挂在 world.water 上给建网格用
     constructor(world,saved={},active=()=>true,onChange=()=>{},opts={}){
@@ -54,7 +54,7 @@
       return changes;
     }
     renderInfo(x,y,z){if(this.world.get(x,y,z)!==this.id)return null;return this.cells[key(x,y,z)]||{level:0,falling:false,source:true};}
-    height(x,y,z){const r=this.renderInfo(x,y,z);return !r?0:this.world.get(x,y+1,z)===this.id||r.falling?1:.88-r.level*(this.max<7?.2:.1);}
+    height(x,y,z){const r=this.renderInfo(x,y,z);return !r?0:this.world.get(x,y+1,z)===this.id?1:.88-r.level*(this.max<7?.2:.1);}
     corner(x,y,z){
       let sum=0,count=0,air=0,source=false,min=1,max=0;
       for(const dx of [-1,0])for(const dz of [-1,0]){

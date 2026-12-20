@@ -1,7 +1,7 @@
 // 后台线程建区块网格：主线程把这个区块和周围 8 个区块的方块数据（加上附近的水流、岩浆、铁轨记录）发过来，
 // 这里跑 Core.meshChunk，把顶点数组原样传回去（转移所有权，不拷贝）。走进新地方时主线程不再被建网格卡住。
 // 玩家自己挖、放方块还是主线程当场重建（要立刻看到），见 game.js 的 build / request。
-importScripts(...['../machines/transit-core.js', '../machines/quantum-railgun-core.js', '../world/herb-varieties.js', '../world/cereal-crops.js', '../world/tree-species.js', 'core.js', '../world/water-flow.js'].map(f => f + location.search));
+importScripts(...['../machines/transit-core.js', '../machines/quantum-railgun-core.js', '../world/herb-varieties.js', '../world/cereal-crops.js', '../world/ancient-forests.js', '../world/tree-species.js', 'core.js', '../world/water-flow.js'].map(f => f + location.search));
 const { CH, H, STONE, AIR, LAVA } = Core, EMPTY = new Uint16Array(CH * CH * H);
 onmessage = e => {
   const j = e.data, chunks = new Map(j.chunks);

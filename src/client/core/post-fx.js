@@ -7,7 +7,7 @@
   const quadVS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   class PostFX {
     constructor(renderer) {
-      this.r = renderer; this.strength = .55; this.threshold = .88; this.exposure = 1.05;
+      this.r = renderer; this.strength = .18; this.threshold = 1.0; this.exposure = 1.05;
       const gl = renderer.getContext(), half = renderer.capabilities.isWebGL2 && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
       const opt = { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
       this.scene = new THREE.WebGLRenderTarget(1, 1, { ...opt, depthBuffer: true });

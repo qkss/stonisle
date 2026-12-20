@@ -59,7 +59,7 @@
       const image=new Image();image.onload=()=>{
         const canvas=speciesAtlas(image);map.image=canvas;map.needsUpdate=true;onLoad();
       };image.onerror=()=>console.warn('Leaf cluster texture failed to load');
-      image.src='assets/texture-packs/natural-v1/leaf-cluster.png';
+      image.src='assets/texture-packs/natural-v1/leaf-cluster.webp';
       this.basic=new THREE.MeshBasicMaterial({map,vertexColors:true,alphaTest:.45,side:THREE.DoubleSide});
       this.lit=new THREE.MeshLambertMaterial({map,vertexColors:true,alphaTest:.45,side:THREE.DoubleSide});
       this.depth=new THREE.MeshDepthMaterial({map,alphaTest:.45,side:THREE.DoubleSide,depthPacking:THREE.RGBADepthPacking});

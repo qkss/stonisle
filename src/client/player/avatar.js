@@ -226,7 +226,8 @@
     if(outfit?.face==='change')fp.scale.x=.9;
     fp.position.set(0, 1.64, -.199); fp.rotation.y = Math.PI; g.add(fp);
     for (const x of [-0.21, 0.21]) part(0.03, 0.1, 0.08, x, 1.64, 0, shade(skin, 0.9));                        // 耳朵
-    if (head) { wear(gear[0],0.46, 0.18, 0.46, 0, 1.8, 0, head[0]); wear(gear[0],0.48, 0.06, 0.48, 0, 1.71, 0, head[1]); wear(gear[0],0.3, 0.05, 0.12, 0, 1.72, -0.27, head[1]); } // 帽子：帽顶、帽圈、帽檐；戴着就不画头发
+    if (head && gear[0]===43) { wear(43,.5,.3,.48,0,1.73,0,head[0]); }
+    else if (head) { wear(gear[0],0.46, 0.18, 0.46, 0, 1.8, 0, head[0]); wear(gear[0],0.48, 0.06, 0.48, 0, 1.71, 0, head[1]); wear(gear[0],0.3, 0.05, 0.12, 0, 1.72, -0.27, head[1]); } // 帽子：帽顶、帽圈、帽檐；戴着就不画头发
     else if (STYLE[l.style] !== 'none' && outfit?.face!=='change') {
       // 头发不再是几块大方砖：一顶贴头的发帽，额前一排尖尖的刘海，两鬓垂下来的细发，后面分层、发梢收尖，头顶一道高光。
       // 辫子和马尾一节一节往下变细。每一缕是一个可以歪一点的小长条（lock），所以看起来有发丝的走向。
@@ -328,12 +329,19 @@
   function colors(lk, gear = []) { const l = clean(lk), body = GEAR[gear[1]] || (gear[1] ? ['#8a8a9a'] : null); return { skin: SKIN[l.skin], sleeve: body ? body[0] : SHIRT[l.shirt] }; }
   function hold(g, id) { // 右手里拿着的东西：工具用游戏里同一个模型，方块是一个小方块
     const arm = g.userData.swing[3]; if (g.userData.item) arm.remove(g.userData.item);
+    g.userData.bucket = [106,107,108,109,839].includes(id);
+    g.userData.ranged = false;
     g.userData.sword = [23, 26, 29, 153].includes(id); // 拿着剑：挥动是左右横扫，不是从上往下劈
     const item = g.userData.item = window.game && id ? game.itemMesh(id,g.userData.weaponSkin) : null; if (!item) return;
     g.userData.ranged = [261, 262, 263].includes(id);  // 弓、弩、枪：模型的 +z 是射出去的方向，要顺着胳膊指出去，握把朝下
     const mounted = g.userData.ranged && window.Ranged ? Ranged.mount(item, id) : item; g.userData.aim = g.userData.ranged ? id : 0; g.userData.bowMount = id === 261 ? mounted : null;
     const grip = new THREE.Group(); grip.add(mounted); grip.position.set(0, -0.66, -0.02); grip.scale.setScalar(0.9);
-    if (g.userData.ranged) { grip.rotation.order = 'YXZ'; grip.rotation.set(Math.PI / 2, Math.PI, 0); } else grip.rotation.x = g.userData.sword ? -2.3 : -1.9; // 远程武器：握把在手里，射出去的方向顺着胳膊，胳膊平举时正好朝前 // 工具从手里向前伸出去（不是顺着胳膊往回指）：手垂着时指向前下方，手向前举时指向前上方
+    if(g.userData.bucket){
+      item.rotation.set(0,0,0);
+      const bounds=new THREE.Box3().setFromObject(item);
+      item.position.y-=bounds.max.y;
+      grip.position.set(0,-.60,-.02);
+    }else if (g.userData.ranged) { grip.rotation.order = 'YXZ'; grip.rotation.set(Math.PI / 2, Math.PI, 0); } else grip.rotation.x = g.userData.sword ? -2.3 : -1.9; // 远程武器：握把在手里，射出去的方向顺着胳膊，胳膊平举时正好朝前 // 工具从手里向前伸出去（不是顺着胳膊往回指）：手垂着时指向前下方，手向前举时指向前上方
     arm.add(g.userData.item = grip);
   }
   function back(g, id, skin) { // 背在背上的剑：斜挂在背后，剑柄在右肩上方。挂在身体关节里，跟着身子扭、游泳时俯下去
@@ -394,6 +402,15 @@
     }
     legL.rotation.x = (air ? -0.55 : s) * stride; legR.rotation.x = (air ? 0.35 : -s) * stride;                       // 跳起：两腿一前一后收起
     armL.rotation.x = air ? 2.6 : -s; armL.rotation.z = air ? -0.25 : 0;                       // 跳起：双臂上举
+    if(u.bucket){
+      armR.rotation.set(.08+s*.16,0,.18,'YXZ');
+      if(u.item){
+        // Cancel the arm swing at the bail: the bucket hangs upright under gravity.
+        u.item.quaternion.copy(armR.quaternion).invert();
+        u.item.rotateX(Math.sin(phase-.35)*walk*.035);
+      }
+      return;
+    }
     if (u.ranged && !air) { // 远程武器：一直端着瞄准，不挥砍。三种姿势不一样
       if (swing > 0 && !(u.shot > 0)) u.shotAt = performance.now(); u.shot = swing;                    // 刚射出去的那一刻
       const since = (performance.now() - (u.shotAt || -1e9)) / 1000, kick = since < 0.25 ? Math.sin(since / 0.25 * Math.PI) : 0;
@@ -444,11 +461,18 @@
     g.rotation.y = u.bodyYaw;
   }
   const inWater = (x, y, z) => !!window.game && game.world.get(Math.floor(x), Math.floor(y + 0.5), Math.floor(z)) === Core.WATER; // 这个位置的人是不是泡在水里
+  // 爬梯子：两手举过头轮流抓横档，两腿轮流抬膝踩横档。相位跟着高度 y 走，停在梯子上人就定住。
+  // 在 pose 之后调用；busy = 右手正在挥动（挖、打），这时右手不抓梯子。
+  function climb(g, y, busy = false) {
+    const [legL, legR, armL, armR] = g.userData.swing, k = Math.sin(y * Math.PI * 2);
+    armL.rotation.set(2.5 + k * 0.4, 0, -0.08); if (!busy) armR.rotation.set(2.5 - k * 0.4, 0, 0.08);
+    legL.rotation.x = 0.5 - k * 0.4; legR.rotation.x = 0.5 + k * 0.4;
+  }
   const walk = pose;
 
   // —— 设置里的选择和预览 ——
   const world = document.getElementById('settings-character');
-  if (!world || !window.THREE) return void (window.Avatar = { aim, build, walk, pose, hold, back, colors, inWater, clean, get look() { return look; } });
+  if (!world || !window.THREE) return void (window.Avatar = { aim, build, walk, pose, climb, hold, back, colors, inWater, clean, get look() { return look; } });
   world.insertAdjacentHTML('beforeend', '<h2>Your character</h2><p class="settingsHint">Other players see this when you play together.</p><div id="lookBox" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap"><canvas id="lookView" width="220" height="300" style="width:110px;height:150px;border-radius:8px;background:#1d1712"></canvas><div id="lookRows" style="flex:1;min-width:180px"></div></div>');
   document.getElementById('settings-skins').insertAdjacentHTML('beforeend', '<div id="characterSkins"><h2>Skins</h2><p class="settingsHint">A skin is a whole outfit with more detail. Do what it asks to unlock it.</p><div id="skinGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px"></div></div>');
   const view = document.getElementById('lookView'), rows = document.getElementById('lookRows');
@@ -581,7 +605,7 @@
   view.onpointerup = () => { view.onpointermove = null; };
   document.getElementById('tab-character').addEventListener('click', () => setTimeout(draw, 0)); // 切到这一页时画出来（也带上刚换的装备）
   addEventListener('load', draw);
-  window.Avatar = { aim, build, walk, pose, hold, back, colors, inWater, clean, icon, get look() { return look; },
+  window.Avatar = { aim, build, walk, pose, climb, hold, back, colors, inWater, clean, icon, get look() { return look; },
     refresh: renderSkins, wizard, shot: (gear, held) => portrait(look, gear, held), // bag-tabs.js：背包角色页里穿着装备的预览
     newWorld(id) { localStorage.setItem(keyOf(id), JSON.stringify(draft)); },                                   // game.js 新建世界时调用：把刚选的角色记给它
     direct(before) { direct = true; const f = document.createElement('button'); f.type = 'button'; f.className = 'heroFace'; f.setAttribute('aria-label', 'Change character'); f.onclick = () => show('heroPage'); before.before(f); renderHeroes(); } }; // net.js：访客的加入界面上点头像选自己的形象
@@ -598,6 +622,7 @@
   function apply(camera, dt) {
     if(new URLSearchParams(location.search).has("architectureReview")&&new URLSearchParams(location.search).has("preview"))return;
     const g = window.game, p = g.p;
+    if(g.specimenPreview){if(me)me.visible=false;cam=null;return;}
     if (!on && !g.dead) { if (me) me.visible = false; deadT = lie = 0; return; } // 第一人称下倒地时也临时切到身外，看得见自己
     const key = JSON.stringify(Avatar.look) + g.equip.join() + '/' + g.held + '/' + g.naturalItems + '/' + g.skinFor(g.held);
     if (key !== meKey) { // 形象、装备或手里的东西变了：重建自己的小人
@@ -608,7 +633,7 @@
     const moved = last ? Math.hypot(p.x - last[0], p.z - last[1]) : 0, swim = Avatar.inWater(p.x, p.y, p.z); last = [p.x, p.z];
     phase += swim ? dt * 6 : moved > 0.002 ? dt * 12 : 0;
     me.position.set(p.x, p.y, p.z); Avatar.aim(me, g.yaw, g.pitch || 0, dt, moved > 0.002 || g.swinging || swim); me.rotation.x = 0;
-    Avatar.pose(me, phase, moved > 0.002 ? 1 : 0, g.swinging ? g.swingPhase + 0.01 : 0, g.air && !swim, swim); // 挥动进度直接取游戏里的，按住连挥时每一下都从头挥
+    Avatar.pose(me, phase, moved > 0.002 ? 1 : 0, g.swinging ? g.swingPhase + 0.01 : 0, g.air && !swim, swim); if (g.climbing && !swim) Avatar.climb(me, p.y, g.swinging); // 挥动进度直接取游戏里的，按住连挥时每一下都从头挥
     if (g.dead) { // 倒下：仰面躺着；镜头在 1.5 秒里升到身后上方俯视，头顶有方块就停在它下面
       me.rotation.x = 1.5; me.position.y += 0.25; me.visible = (lie += dt) < 2.5; /* 倒下 2.5 秒后身体消失，醒来时不会留下第二个身体 */
       deadT = Math.min(1, deadT + dt / 1.5); const e = deadT * deadT * (3 - 2 * deadT);

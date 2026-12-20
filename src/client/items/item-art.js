@@ -32,11 +32,40 @@
     cache.set(key,m);return m;
   }
   function bevel(w,h,d){const s=new THREE.Shape();s.moveTo(-w/2,-h/2);s.lineTo(w/2,-h/2);s.lineTo(w/2,h/2);s.lineTo(-w/2,h/2);s.closePath();const b=Math.min(w,h,d)*.10;const g=new THREE.ExtrudeGeometry(s,{depth:Math.max(.001,d-2*b),bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:1,steps:1});g.translate(0,0,-(d-2*b)/2);const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;for(let i=0;i<p.count;i++){const front=Math.abs(n.getZ(i))>.5,side=Math.abs(n.getX(i))>.5;u.setXY(i,front?p.getX(i)/w+.5:side?p.getZ(i)/d+.5:p.getX(i)/w+.5,front||side?p.getY(i)/h+.5:p.getZ(i)/d+.5);}return g;}
+  // Open-faced iron helmet, shared by inventory and the worn avatar.
+  function ironHelmet(natural=true){
+    const group=new THREE.Group();
+    // Brushed iron uses broad subdued highlights, not the polished equipment finish.
+    const getSteel=(color)=>{const key='helmet:'+color+':'+natural;if(!cache.has(key))cache.set(key,new THREE.MeshPhongMaterial({color,map:natural?texture('stone'):null,shininess:18,specular:0x343c42}));return cache.get(key);};
+    const steel=getSteel('#87949e'),edge=getSteel('#596975'),light=getSteel('#a7b2ba');
+    const add=(geo,mat,x=0,y=0,z=0)=>{const mesh=new THREE.Mesh(geo,mat);mesh.position.set(x,y,z);group.add(mesh);return mesh;};
+    // Broad bevelled crown and connected side/rear plates match the voxel silhouette.
+    const crown=new THREE.Shape();crown.moveTo(-.245,.045);crown.lineTo(-.245,.105);crown.lineTo(-.175,.18);crown.lineTo(.175,.18);crown.lineTo(.245,.105);crown.lineTo(.245,.045);crown.closePath();
+    const roof=new THREE.ExtrudeGeometry(crown,{depth:.43,bevelEnabled:true,bevelThickness:.018,bevelSize:.012,bevelSegments:1,steps:1});roof.translate(0,0,-.215);add(roof,steel);
+    add(bevel(.49,.24,.055),steel,0,-.065,-.215);
+    for(const side of [-1,1]){
+      add(bevel(.055,.25,.42),steel,side*.222,-.065,-.005);
+      add(bevel(.06,.025,.42),edge,side*.222,-.182,-.005);
+      add(new THREE.SphereGeometry(.009,6,4),light,side*.222,.018,.218);
+    }
+    // Thick brow over a broad open face: no nose bar or face-shaped plate.
+    add(bevel(.49,.055,.045),edge,0,.035,.224);
+    add(bevel(.45,.019,.047),light,0,.064,.225);
+    return group;
+  }
   function create(id,list,natural=true,skin=window.WeaponSkins?.selected){
     if(window.WeaponSkins&&skin&&skin!=='default'&&WeaponSkins.supports(id))return WeaponSkins.create(skin);
+    if(id===43){const helmet=ironHelmet(natural);helmet.position.y=.44;return helmet;}
     const group=new THREE.Group(),kind=family(id);
     const add=(geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);group.add(m);return m;};
     const mat=(color,k=kind)=>material(k,color,natural);
+    const mineral=Object.values(Core.MINERALS).find(m=>m.id===id);
+    if(mineral){
+      const gem=id>=843,base=mat(mineral.color,gem?'crystal':'stone');
+      for(let i=0;i<3;i++){const piece=add(gem?new THREE.OctahedronGeometry(.15-i*.025,0):new THREE.IcosahedronGeometry(.19-i*.035,0),base,(i-1)*.13,.38+(i===1?.10:0),(i===1?.05:0));piece.scale.set(1,gem?1.65:.8,gem?.8:1);piece.rotation.set(.15+i*.3,.35*i,.3-i*.3);}
+      if(id===841||id===842)for(let i=0;i<4;i++)add(new THREE.IcosahedronGeometry(.055,0),mat(id===841?'#d7ac8c':'#f6d46f','stone'),(i-1.5)*.075,.40+(i%2)*.10,.13);
+      return group;
+    }
     if(id>=420&&id<=427){
       const seed=id>=424,i=seed?id-424:id-420,color=['#d9b65f','#eee4c6','#efbf4f','#a65b40'][i];
       if(seed){add(bevel(.31,.35,.14),mat('#b59b70','cloth'),0,.3);add(bevel(.29,.04,.15),mat('#6e5136','cloth'),0,.49);}
@@ -187,8 +216,8 @@
       const cord=add(new THREE.TorusGeometry(.06,.009,5,16),mat('#5c4830','straw'),0,.62);cord.rotation.x=Math.PI/2;
       const leaf=add(new THREE.SphereGeometry(.065,8,5),mat('#597341','plant'),0,.44,.14);leaf.scale.set(.6,1,.12);leaf.rotation.z=-.4;return group;
     }
-    if(id>=106&&id<=109){
-      const iron=id>=108,full=id%2===1;
+    if((id>=106&&id<=109)||id===839){
+      const iron=id>=108,lava=id===839,full=id===107||id===109||lava;
       const body=iron?mat('#9eaeb7','metal'):natural&&NaturalTools.material(0)||mat('#9b713e','wood');
       body.side=THREE.DoubleSide;if(iron){body.reflectivity=.60;body.shininess=125;body.specular.setHex(0xe0f2ff);}
       add(new THREE.CylinderGeometry(.19,.15,.34,16,1,true),body,0,.39);
@@ -199,7 +228,35 @@
       if(!iron)for(let i=0;i<12;i++){const a=i/12*Math.PI*2;const seam=add(new THREE.CylinderGeometry(.003,.003,.30,4),mat('#60442b','wood'),Math.sin(a)*.175,.40,Math.cos(a)*.175);seam.rotation.z=-Math.sin(a)*.10;seam.rotation.x=Math.cos(a)*.10;}
       const points=[];for(let i=0;i<=16;i++){const a=Math.PI*i/16;points.push(new THREE.Vector3(Math.cos(a)*.185,.55+Math.sin(a)*.24,0));}
       add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.012,6,false),band);
-      if(full){const water=add(new THREE.CircleGeometry(.175,32),mat('#478e9d','crystal'),0,.52);water.rotation.x=-Math.PI/2;}
+      if(full){
+        let magma;
+        if(lava){
+          magma=maps.get('bucket-magma');
+          if(!magma){
+            const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+            g.fillStyle='#8b190b';g.fillRect(0,0,128,128);
+            for(let i=0;i<38;i++){
+              const x=Core.hash(i,3,431)*128,y=Core.hash(i,6,432)*128,r=8+Core.hash(i,9,433)*16;
+              const glow=g.createRadialGradient(x,y,0,x,y,r);glow.addColorStop(0,'#e74a0c');glow.addColorStop(1,'#8b190b00');g.fillStyle=glow;g.fillRect(x-r,y-r,r*2,r*2);
+            }
+            // Irregular cooling islands: orange molten seams remain visible between them.
+            for(let row=-1;row<5;row++)for(let col=-1;col<5;col++){
+              const seed=row*9+col,x=col*35+(row%2)*17+Core.hash(seed,2,434)*9,y=row*32+Core.hash(seed,5,435)*10;
+              g.beginPath();for(let k=0;k<7;k++){const a=k/7*Math.PI*2,r=9+Core.hash(seed,k,436)*10;const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;k?g.lineTo(px,py):g.moveTo(px,py);}g.closePath();
+              g.shadowColor='#ff6a12';g.shadowBlur=5;g.strokeStyle='#ff8c18';g.lineWidth=2;g.stroke();g.shadowBlur=0;
+              g.fillStyle=seed%3?'#391a17':'#572019';g.fill();
+            }
+            magma=new THREE.CanvasTexture(c);maps.set('bucket-magma',magma);
+          }
+        }
+        const liquid=new THREE.MeshPhongMaterial({color:lava?0xffffff:0x167fda,map:magma,emissiveMap:magma,emissive:lava?0xff6d2b:0x042345,emissiveIntensity:lava?.65:.12,shininess:lava?18:150,specular:lava?0x552219:0xc1efff,side:THREE.DoubleSide});
+        const surface=add(new THREE.CircleGeometry(.176,40),liquid,0,.523);surface.rotation.x=-Math.PI/2;surface.name=lava?'bucket-lava':'bucket-water';
+        // Contained highlights follow the circular liquid surface, never extending beyond the rim.
+        for(let i=0;!lava&&i<3;i++){
+          const arc=add(new THREE.TorusGeometry(.055+i*.034,lava?.004:.0025,4,24,1.15+i*.16),mat(lava?'#ffc344':'#9de9ff',lava?'crystal':'metal'),0,.525+i*.0003);
+          arc.rotation.set(-Math.PI/2,0,i*2.1);if(lava){arc.material=arc.material.clone();arc.material.emissive.setHex(0xff8a14);arc.material.emissiveIntensity=.9;}
+        }
+      }
       return group;
     }
     if(id===19||id===28){
@@ -319,6 +376,7 @@
   }
   // Batch repeated weave strips and studs by material for animated world avatars.
   function worn(id,list,natural=true){
+    if(id===43)return ironHelmet(natural);
     const source=create(id,list,natural),batches=new Map(),group=new THREE.Group();
     // Back-facing third-person cameras must see the same construction details.
     for(const detail of [...source.children].slice(1)){
@@ -341,7 +399,7 @@
     if(!renderer){renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setSize(96,96);renderer.setClearColor(0,0);}
     const scene=new THREE.Scene(),model=create(id,list,natural,'default'),pivot=new THREE.Group();pivot.add(model);scene.add(pivot);
     model.rotation.y=[19,28].includes(id)?-Math.PI/2:-.30;
-    if(id>=106&&id<=109)model.rotation.x=.28;
+    if((id>=106&&id<=109)||id===839)model.rotation.x=.28;
     if(id===262||id===263){model.rotation.y=-1.05;model.rotation.x=.40;pivot.rotation.z=-.25;}
     if(id===261||id===264)model.rotation.z=-.40;
     pivot.rotation.z=(id===135||id===466)?-Math.PI/4:id<30||id===49?-Math.PI/4:(id===262||id===263?-.25:0);

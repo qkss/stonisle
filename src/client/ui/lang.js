@@ -19,12 +19,13 @@ window.Lang = (() => {
   Core.WOODS.forEach(w=>{for(let k=0;k<4;k++)BLOCK[w.ladder+k]=w.name+' ladder';BLOCK[w.log]=w.name+' log';BLOCK[w.plank]=w.name+' plank';BLOCK[w.chest]=w.name+' chest';BLOCK[w.doorR]=BLOCK[w.doorR+1]=w.name+' door';for(let k=0;k<4;k++){BLOCK[w.door+k]=w.name+' door';BLOCK[w.stairs+k]=w.name+' stairs';}BLOCK[w.slab]=w.name+' slab';BLOCK[w.fence]=w.name+' fence';for(let k=0;k<4;k++)BLOCK[w.inverted+k]=w.name+' stairs';BLOCK[w.upperSlab]=w.name+' slab';BLOCK[w.doubleSlab]=w.name+' double slab';});
   for(let i=0;i<6;i++)BLOCK[600+i]='quantum relay';BLOCK[610]='rail';for(let i=0;i<4;i++)BLOCK[670+i]='flower vine';BLOCK[611]='cargo carriage';BLOCK[612]='engine';['red flower','yellow flower','blue flower','rose','sunflower','lily','daffodil','rapeseed flower'].forEach((n,i)=>{BLOCK[650+i]=n+' bud';});BLOCK[620]='executor';BLOCK[621]='trigger';BLOCK[622]='detector';
   QuantumRailgunCore.tiers.forEach((t,index)=>{for(let d=0;d<6;d++)BLOCK[QuantumRailgunCore.secondaryId(t.base+d)]=BLOCK[t.base+d]=['basic','intermediate','advanced','super'][index]+' quantum railgun';});
-  const ITEM = {466:'magma crystal core',313:'moon blossom',314:'goldthread ginseng',315:'jadeheart herb',320:'lingzhi spores',321:'frost lotus seeds',322:'violet dew seeds',323:'moon blossom seeds',324:'goldthread seeds',325:'jadeheart seeds',310:'crimson lingzhi',311:'frost lotus',312:'violet dew herb',304:'healing pill',305:'restoration pill',306:'satiety pill',307:'swiftwind wine',308:'stoneguard wine',309:'delver wine',300:'color-shifting ink',301:'refined mica flakes',302:'iron oxide pigment',303:'refined resin',297:'gold coin',298:'coin press blueprint',299:'coin press', 294:'jetpack blueprint',295:'generator blueprint',296:'carriage blueprint',293: 'shotgun blueprint', 290: 'grenade', 291: 'iron ingot', 292: 'gold ingot', 273: 'cooked meat', 274: 'cooked rabbit', 275: 'cooked venison', 276: 'cooked antelope', 277: 'cooked fox', 278: 'cooked pork', 279: 'cooked fish', 268: 'rabbit meat', 269: 'venison', 270: 'antelope meat', 271: 'fox meat', 272: 'pork', 261: 'bow', 262: 'crossbow', 263: 'hunting shotgun', 264: 'arrow', 265: 'pellet', 266: 'bowstring', 267: 'gunpowder', 256: 'banana', 257: 'grapes', 258: 'lychee', 259: 'pumpkin seeds', 260: 'watermelon seeds', 177: 'apple', 178: 'mango', 100: 'rose seeds', 101: 'sunflower seeds', 102: 'lily seeds', 103: 'daffodil seeds', 104: 'rapeseed seeds', 105: 'fertilizer', 106: 'wooden bucket', 107: 'wooden bucket of water', 108: 'iron bucket', 109: 'iron bucket of water', 16: 'wooden pickaxe', 17: 'wooden axe', 18: 'wooden shovel', 153: 'wooden sword', 20: 'stone pickaxe', 21: 'stone axe', 22: 'stone shovel', 23: 'stone sword', 24: 'torch', 25: 'iron pickaxe', 26: 'iron sword',
+  const ITEM = {839:'iron bucket of lava',466:'magma crystal core',313:'moon blossom',314:'goldthread ginseng',315:'jadeheart herb',320:'lingzhi spores',321:'frost lotus seeds',322:'violet dew seeds',323:'moon blossom seeds',324:'goldthread seeds',325:'jadeheart seeds',310:'crimson lingzhi',311:'frost lotus',312:'violet dew herb',304:'healing pill',305:'restoration pill',306:'satiety pill',307:'swiftwind wine',308:'stoneguard wine',309:'delver wine',300:'color-shifting ink',301:'refined mica flakes',302:'iron oxide pigment',303:'refined resin',297:'gold coin',298:'coin press blueprint',299:'coin press', 294:'jetpack blueprint',295:'generator blueprint',296:'carriage blueprint',293: 'shotgun blueprint', 290: 'grenade', 291: 'iron ingot', 292: 'gold ingot', 273: 'cooked meat', 274: 'cooked rabbit', 275: 'cooked venison', 276: 'cooked antelope', 277: 'cooked fox', 278: 'cooked pork', 279: 'cooked fish', 268: 'rabbit meat', 269: 'venison', 270: 'antelope meat', 271: 'fox meat', 272: 'pork', 261: 'bow', 262: 'crossbow', 263: 'hunting shotgun', 264: 'arrow', 265: 'pellet', 266: 'bowstring', 267: 'gunpowder', 256: 'banana', 257: 'grapes', 258: 'lychee', 259: 'pumpkin seeds', 260: 'watermelon seeds', 177: 'apple', 178: 'mango', 100: 'rose seeds', 101: 'sunflower seeds', 102: 'lily seeds', 103: 'daffodil seeds', 104: 'rapeseed seeds', 105: 'fertilizer', 106: 'wooden bucket', 107: 'wooden bucket of water', 108: 'iron bucket', 109: 'iron bucket of water', 16: 'wooden pickaxe', 17: 'wooden axe', 18: 'wooden shovel', 153: 'wooden sword', 20: 'stone pickaxe', 21: 'stone axe', 22: 'stone shovel', 23: 'stone sword', 24: 'torch', 25: 'iron pickaxe', 26: 'iron sword',
     27: 'spear', 30: 'raw meat', 31: 'hide', 32: 'berry', 33: 'clay', 34: 'scorpion shell', 35: 'vine', 36: 'tusk', 37: 'shade fur', 46: 'shell boots', 47: 'night cloak',
     38: 'bat wing', 39: 'black feather', 48: 'glide cape', 49: 'quill', 110: 'glow dust', 111: 'frost shard', 112: 'raw fish', 113: 'jelly', 114: 'crab shell', 115: 'crab meat', 120: 'crab helmet', 121: 'straw hat', 122: 'straw shirt', 123: 'straw pants', 124: 'straw sandals', 125: 'leather pants', 126: 'iron pants',
     127: 'alloy helmet', 128: 'alloy armor', 129: 'alloy pants', 131: 'alloy boots', 130: 'alloy ingot',
     132: 'white fur', 133: 'worm tooth', 134: 'stone heart', 135: 'obsidian core', 136: 'eel skin', 137: 'tide scale', 138: 'vulture feather', 139: 'gale feather', 140: 'shade membrane', 141: 'storm plume',
     142: 'snow boots', 19: 'drill pickaxe', 28: 'heart pickaxe', 29: 'obsidian sword', 146: 'dive suit', 147: 'tide armor', 148: 'longwing cape', 149: 'gale boots', 150: 'shade cloak', 151: 'storm crown', 40: 'leather cap', 41: 'leather coat', 42: 'leather boots', 43: 'iron helmet', 44: 'iron armor', 45: 'iron boots' };
+  Object.values(Core.MINERALS).forEach(m=>ITEM[m.id]=m.en);
   const MOB = { '熊猫': 'panda', '史莱姆': 'slime', '野兔': 'rabbit', '鹿': 'deer', '雪兔': 'snow hare', '驯鹿': 'reindeer', '沙狐': 'sand fox', '羚羊': 'antelope', '影狼': 'shade wolf',
     '洞蝠': 'cave bat', '啄鸦': 'peck crow', '灯蛾': 'lamp moth', '霜灵': 'frost wisp', '咬咬鱼': 'nipper fish', '刺水母': 'sting jelly', '钳蟹': 'pincer crab',
     '雪爪': 'frost prowler', '沙虫': 'dune worm', '岩偶': 'stone golem', '黑曜卫士': 'obsidian sentinel', '潜鳗': 'lurker eel', '潮蛇': 'tide serpent', '沙鹫': 'dune vulture', '风隼': 'gale hawk', '影翼': 'shade wing', '风暴鹏': 'storm roc',
@@ -37,7 +38,7 @@ window.Lang = (() => {
   function setChinese(extra={}) {
     const names={...extra};
     for(const [id,b] of Object.entries(Core.BLOCKS))if(b?.name)names[id]=b.name;
-    Object.assign(names,{32:'浆果',107:'木桶装水',109:'铁桶装水',112:'生鱼',115:'蟹肉',256:'香蕉',257:'葡萄',258:'荔枝',259:'南瓜种子',260:'西瓜种子',177:'苹果',178:'芒果',100:'玫瑰种子',101:'向日葵种子',102:'百合种子',103:'水仙种子',104:'油菜花种子',105:'肥料',268:'兔肉',269:'鹿肉',270:'羚羊肉',271:'狐狸肉',272:'猪肉',273:'熟肉',274:'熟兔肉',275:'熟鹿肉',276:'熟羚羊肉',277:'熟狐狸肉',278:'熟猪肉',279:'熟鱼'});
+    Object.assign(names,{839:'铁桶装岩浆',32:'浆果',107:'木桶装水',109:'铁桶装水',112:'生鱼',115:'蟹肉',256:'香蕉',257:'葡萄',258:'荔枝',259:'南瓜种子',260:'西瓜种子',177:'苹果',178:'芒果',100:'玫瑰种子',101:'向日葵种子',102:'百合种子',103:'水仙种子',104:'油菜花种子',105:'肥料',268:'兔肉',269:'鹿肉',270:'羚羊肉',271:'狐狸肉',272:'猪肉',273:'熟肉',274:'熟兔肉',275:'熟鹿肉',276:'熟羚羊肉',277:'熟狐狸肉',278:'熟猪肉',279:'熟鱼'});
     for(const [id,zh] of Object.entries(names))chineseByName.set(item(+id),zh);
     TreeSpecies.list.forEach(d=>chineseByName.set(d.en+(d.shape==='vine'?' vine':' tree'),d.name)); // 看着树干时显示树名（game.js lookName）
     chineseByName.set('hand','空手');chineseByName.set('log','木头');chineseByName.set('plank','木板');
@@ -147,7 +148,7 @@ window.Lang = (() => {
   }
   // ---- 配音文件：voices/manifest.js 把“谁说的哪句话”对应到一个 mp3；没有清单或缺某一句时自动退回语音合成 ----
   let audio = null, hiTimer = 0;
-  document.head.appendChild(Object.assign(document.createElement('script'), { src: 'assets/voices/manifest.js?' + Date.now() })); // 不存在也没关系
+  document.head.appendChild(Object.assign(document.createElement('script'), { src: 'assets/voices/manifest.js?' + (/^(localhost|127\.|192\.168\.|\[::1\])/.test(location.host) ? Date.now() : encodeURIComponent(document.lastModified)) })); // 不存在也没关系
   const speaking = () => (TTS && speechSynthesis.speaking) || !!(audio && !audio.paused && !audio.ended);
   function playClip([file, dur], text, slow, el, pitch) {
     if (TTS) speechSynthesis.cancel();
@@ -266,7 +267,7 @@ window.Lang = (() => {
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const held = () => (($('bar') && $('bar').querySelector('.on')) || {}).title || '';
   const placed = (g, id) => { let n = 0; for (const k in g.world.edits) for (const i in g.world.edits[k]) if (g.world.edits[k][i] === id) n++; return n; };
-  const inv = (g, id) => g.inv[id] || 0;
+  const inv = (g, id) => (g.inv[id] || 0)+(Core.MINERALS[id]?(g.inv[Core.mineralDrop(id)]||0):0);
   // 任务里说的“树、原木、木板、石头”不分种类：砍白桦、胡桃、雪松也算，挖花岗岩、石板岩也算
   const LOGS = Core.WOODS.map(w => w.log), STONES = [3, 154, 155, 156, 157, 158], sum = (g, ids) => ids.reduce((n, id) => n + (g.inv[id] || 0), 0);
   const PLANKS = Core.WOODS.map(w => w.plank), placedIf = (g, ok) => { let n = 0; for (const k in g.world.edits) for (const i in g.world.edits[k]) if (i !== 'g' && ok(g.world.edits[k][i])) n++; return n; }; // 世界里放着的、符合条件的方块数
@@ -492,7 +493,8 @@ window.Lang = (() => {
   }
   const companionGet=(x,y,z)=>game.world.get(x,y,z);
   function freeSpot(x,y,z){return CompanionMotion.free(companionGet,[x,y,z]);}
-  function wickTick(now, o, d) { // 每帧（游玩中）由 look() 调用
+  function wickTick(now, o, d) {
+    if(window.game?.specimenPreview){if(wick)wick.visible=false;return;} // 每帧（游玩中）由 look() 调用
     if (!wick) { if (!game.scene) return; buildWick(game.scene); wick.position.set(o[0], o[1], o[2]); movedAt = now; }
     const finish=WickMaterials(),exposure=game.lighting.skyAt(wick.position.x,wick.position.y+.25,wick.position.z);
     for(const light of finish.sky)light.value=exposure;
@@ -645,8 +647,8 @@ window.Lang = (() => {
     const px = Math.floor(g.p.x), pz = Math.floor(g.p.z), h = Core.heightAt(px, pz);
     const place = g.p.y > 46 ? 'mountain' : g.p.y < h - 3 ? 'cave' : ['grass', 'desert', 'snow'][Core.biomeAt(px, pz)];
     if (place !== lastPlace) { if (lastPlace) queue('place:' + place, PLACE[place]); lastPlace = place; }   // 每个地方每个游戏日说一次
-    if (prevInv) for (const id in FOUND) if ((g.inv[id] || 0) > prevInv[id]) queue('found:' + id, FOUND[id], true);
-    prevInv = {}; for (const id in FOUND) prevInv[id] = g.inv[id] || 0;
+    if (prevInv) for (const id in FOUND) if (inv(g,id) > prevInv[id]) queue('found:' + id, FOUND[id], true);
+    prevInv = {}; for (const id in FOUND) prevInv[id] = inv(g,id);
     for (const m of g.mobs) { // 第一次遇到每种动物（只此一次，记在本机）
       const w = MOB[m.type.name];
       if ((m.type.hostile && !MEET[w]) || !w || metMobs.has(w) || Math.hypot(m.x - g.p.x, m.z - g.p.z) > 10) continue;

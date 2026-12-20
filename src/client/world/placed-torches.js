@@ -3,14 +3,14 @@
   class PlacedTorches {
     constructor(scene,world,lighting,saved={}){
       Object.assign(this,{scene,world,lighting});this.records={};this.models=new Map();this.ray=new THREE.Raycaster();
-      for(const r of Object.values(saved||{}))if(r&&[r.x,r.y,r.z].every(Number.isInteger)&&Array.isArray(r.n)&&r.n.length===3&&r.n.every(Number.isInteger)&&r.n.reduce((a,b)=>a+Math.abs(b),0)===1&&r.n[1]>=0&&r.y>0&&r.y<64)this.records[this.key(r)]=r;
+      for(const r of Object.values(saved||{}))if(r&&[r.x,r.y,r.z].every(Number.isInteger)&&Array.isArray(r.n)&&r.n.length===3&&r.n.every(Number.isInteger)&&r.n.reduce((a,b)=>a+Math.abs(b),0)===1&&r.n[1]>=0&&r.y>0&&r.y<(typeof Core!=='undefined'?Core.H:96))this.records[this.key(r)]=r;
     }
     key(r){return `${r.x},${r.y},${r.z}`;}
     supported(r){const b=this.world.get(r.x-r.n[0],r.y-r.n[1],r.z-r.n[2]);return b!==0&&b!==5&&this.world.get(r.x,r.y,r.z)===0;}
     place(h){
       if(h.torch||h.n[1]<0)return false;
       const r={x:h.x+h.n[0],y:h.y+h.n[1],z:h.z+h.n[2],n:[...h.n]},key=this.key(r);
-      if(r.y<=0||r.y>=64||this.records[key]||!this.supported(r))return false;
+      if(r.y<=0||r.y>=(typeof Core!=='undefined'?Core.H:96)||this.records[key]||!this.supported(r))return false;
       this.records[key]=r;return key; // 返回 key（真值），联机时 game.js 拿它同步给别人
     }
     remove(key){

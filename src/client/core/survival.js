@@ -16,5 +16,9 @@
     toJSON(){return {value:this.value,starve:this.starve};}
   }
   const food={30:[12,4],32:[8,2],112:[10,2],115:[14,3],177:[14,3],178:[16,3],256:[16,3],257:[10,2],258:[10,2],268:[10,3],269:[16,5],270:[16,5],271:[10,3],272:[16,5],273:[26,8],274:[22,6],275:[32,10],276:[32,10],277:[22,6],278:[32,10],279:[24,5]};
-  const api={Hunger,food};if(typeof module!=='undefined')module.exports=api;else root.Survival=api;
+  // 入门模式：前 GRACE_DAYS 个游戏日里怪物和野兽不主动攻击（你先动手它才还手）。新世界默认入门，老存档没有 mode 就当生存，行为不变。
+  const GRACE_DAYS=3;
+  const mode=save=>save?.mode==='beginner'||save?.mode==='survival'?save.mode:save?.time==null?'beginner':'survival';
+  const gentle=(m,time,day)=>m==='beginner'&&time<GRACE_DAYS*day;
+  const api={Hunger,food,GRACE_DAYS,mode,gentle};if(typeof module!=='undefined')module.exports=api;else root.Survival=api;
 })(this);

@@ -1,5 +1,6 @@
 // 岩屿 Stonisle — 纯逻辑核心（不依赖 Three.js / DOM，浏览器与 node 通用）
 (function (root) {
+  const Ancient=typeof module!=='undefined'?require('../world/ancient-forests.js'):root.AncientForests;
   const Trees=typeof module!=='undefined'?require('../world/tree-species.js'):root.TreeSpecies;
   const Cereals=typeof module!=='undefined'?require('../world/cereal-crops.js'):root.CerealCrops;
   const HerbGrades=typeof module!=='undefined'?require('../world/herb-varieties.js'):root.HerbVarieties;
@@ -11,14 +12,22 @@
     Object.freeze({name:'medium',roundLogs:false,framedGlass:false,grassSteps:6,cactusBranches:false,cactusNeedles:1,cactusRows:.22,cactusSides:16,petalSteps:6,petalSides:5,petalVeins:false,flowerStalks:6,flowerLeaves:7,flowerLODStalks:4,flowerNear:24,flowerMid:48}),
     Object.freeze({name:'high',roundLogs:true,framedGlass:true,grassSteps:6,cactusBranches:true,cactusNeedles:3,cactusRows:.12,cactusSides:24,petalSteps:8,petalSides:5,petalVeins:true,flowerStalks:8,flowerLeaves:8,flowerLODStalks:6,flowerNear:24,flowerMid:48})
   ]);
-  const CH = 16, H = 96, SEA = 22;
+  const CH = 16, H = 224, SEA = 22;
   const AIR = 0, MOSS = 1, DIRT = 2, STONE = 3, SAND = 4, WATER = 5, LOG = 6, LEAF = 7;
+  const MINERALS=Object.freeze(Object.fromEntries([
+    [11,840,'煤炭','coal','#303139'],[12,841,'粗铁矿','raw iron','#b58769'],[13,842,'粗金矿','raw gold','#e4b843'],[14,843,'水晶','crystal','#8bd5e7'],
+    [82,844,'紫水晶碎片','amethyst shard','#aa70d1'],[83,845,'钻石','diamond','#b1e9ef'],[84,846,'红宝石','ruby','#cc3b61'],[85,847,'绿宝石','emerald','#40bb79'],[86,848,'蓝宝石','sapphire','#4a78d7']
+  ].map(([block,id,name,en,color])=>[block,Object.freeze({block,id,name,en,color})])));
+  const mineralDrop=id=>MINERALS[id]?.id||id;
   const COAL = 11, IRON = 12, GOLD = 13, CRYSTAL = 14, SNOW = 15;
   const GLASS = 50, LAMP = 59;                    // 第一批建筑方块（PRD FR-019）用 50–59；20–49 留给工具和物品
   const SHAPED = id => (id>=834&&id<=838)|| (id>=620&&id<=622)||(id>=670&&id<=673)|| Transit.relay(id)||id===Transit.RAIL||Railgun.isBlock(id) || id === 299 || id === 55 || id === 179 || PLANTS[id] !== undefined || (id >= 160 && id <= 175) || (id >= 60 && id <= 75) || (id >= 184 && id <= 195) || (id >= 200 && id <= 243) || (id >= 248 && id <= 255) || (id >= 680 && id <= 687) || (id >= 690 && id <= 739);      // 680–687：另外几种床，690–739：染了色的床。不是整格的方块：门、窗、床、花、浆果丛、树苗、告示牌（PRD FR-18/19），外形见 meshChunk 里的 shape()
   // 新植物（farm.js 管种植和生长）：贴图 61、62 两格各切成四小块（qx、qy：第几列、第几行），一小块是一种花或一截茎叶。
   // stem：下面绿茎的高度（借用花那一格贴图的下半截）；top：整株的高度，可以超过一格（向日葵）。
   const PLANTS = {
+    849:{name:'远古蕨',tile:31,full:true,stem:0,top:1.2,ancient:true},
+    850:{name:'苏铁',tile:31,full:true,stem:0,top:1.9,ancient:true},
+    851:{name:'木贼',tile:31,full:true,stem:0,top:1.6,ancient:true},
     310:{name:'赤灵芝',tile:87,full:true,stem:0,top:.55},
     311:{name:'霜雪莲',tile:88,full:true,stem:0,top:.65},
     312:{name:'紫露草',tile:89,full:true,stem:0,top:.8},
@@ -56,14 +65,14 @@
     return [id,[760,bud,single,+id]];
   }));
   for(const d of Trees.list)d.stages.forEach((id,i)=>{PLANTS[id]={name:d.name+["树苗","·幼树","·生长中"][i],tile:31,full:true,top:[2.05,3.1,d.shape==='cone'?8:d.shape==='vine'?3:6][i]};});
-  const PASS = new Set([...Trees.list.flatMap(d=>d.stages),...Object.values(FLOWER_STAGES).map(s=>s[2]),761,762,763,764,765,760,...Array.from({length:20},(_,i)=>740+i),610,650,651,652,653,654,655,656,657,...Cereals.list.flatMap(d=>[d.id,d.young,d.growing]),...HerbGrades.list.flatMap(d=>[d.id,d.young,d.growing]),313,314,315,...Array.from({length:12},(_,i)=>330+i),310,311,312,62, 63, 68, 69, 70, 71, 72, 73, 74, 75, 77, 78, 79, 87, 88, 89, 99, 116, 117, 118, 179]); // 可以走过去的：打开的门、植物、告示牌
+  const PASS = new Set([849,850,851,...Trees.list.flatMap(d=>d.stages),...Object.values(FLOWER_STAGES).map(s=>s[2]),761,762,763,764,765,760,...Array.from({length:20},(_,i)=>740+i),610,650,651,652,653,654,655,656,657,...Cereals.list.flatMap(d=>[d.id,d.young,d.growing]),...HerbGrades.list.flatMap(d=>[d.id,d.young,d.growing]),313,314,315,...Array.from({length:12},(_,i)=>330+i),310,311,312,62, 63, 68, 69, 70, 71, 72, 73, 74, 75, 77, 78, 79, 87, 88, 89, 99, 116, 117, 118, 179]); // 可以走过去的：打开的门、植物、告示牌
   const FRUIT_TREES = { // 结果的树冠：叶子和普通树一样画成镂空的叶丛，果子是挂在下面的立体果实（贴图 140 是果皮，颜色在顶点上）
     145: { n: [1, 2], r: [.075, .075, .075], top: [.55, .62, .18], mid: [.82, .14, .1], blush: [.62, .06, .06], leaf: [.95, 1, .9] },     // 苹果：圆、红，顶上带点黄绿
     152: { n: [1, 3], r: [.07, .115, .06], top: [.42, .58, .16], mid: [.98, .7, .14], blush: [.93, .38, .12], leaf: [.78, .9, .74] },  // 芒果：长圆、一头尖，青黄到橙、向阳面一抹红
     176: { n: [1, 2], bunch: true, r: [.027, .03, .027], top: [.44, .22, .5], mid: [.32, .12, .42], blush: [.22, .1, .34], leaf: [.88, 1, .78] }, // 葡萄：一串串紫葡萄（一颗颗小圆珠堆成倒锥形），中间一根木质藤
     199: { n: [2, 4], r: [.04, .045, .04], top: [.72, .16, .14], mid: [.86, .2, .17], blush: [.6, .08, .1], leaf: [.82, .95, .8] },   // 荔枝：小、红、一串几颗
   };
-  const seeRaw = id => id === LEAF || id === CHERRY_LEAF || !!FRUIT_TREES[id] || id === BANANA_LEAF || id === PUMPKIN || id === MELON || id === GLASS || !!GLASS_TINT[id] || SHAPED(id); // 看得穿的方块：不挡后面的面，也不算“头顶有遮挡”
+  const seeRaw = id => id === 53 || id === LEAF || id === CHERRY_LEAF || !!FRUIT_TREES[id] || id === BANANA_LEAF || id === PUMPKIN || id === MELON || id === GLASS || !!GLASS_TINT[id] || SHAPED(id); // 看得穿的方块：不挡后面的面，也不算“头顶有遮挡”
   const SEE = new Int8Array(2048).fill(-1); // 建网格时每个面都要问好几次，结果按方块编号记下来（第一次问到时才算，那时所有方块都已经登记好了）
   const see = id => { if (!(id >= 0 && id < 2048)) return seeRaw(id); let v = SEE[id]; if (v < 0) v = SEE[id] = seeRaw(id) ? 1 : 0; return v === 1; };
   // id -> [顶面, 侧面, 底面] 在贴图集里的格子号
@@ -258,25 +267,99 @@
     return l(l(l(h(xi, yi, zi), h(xi + 1, yi, zi), fx), l(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), fx), fy),
       l(l(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), fx), l(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), fx), fy), fz);
   }
-  // 洞穴：两个 3D 噪声同时接近 0.5 的地方挖空，形成弯曲连通的管道；y<2 留底
-  function caveAt(x, y, z) {
-    if (y < 2 || Math.abs(vnoise3(x / 14, y / 9, z / 14, 31) - 0.5) >= CAVE) return false;
-    return Math.abs(vnoise3(x / 14, y / 9, z / 14, 32) - 0.5) < CAVE;
+  // v1–5 terrain is immutable; v6 keeps the same deep noise network but
+  // protects the surface with an unbroken roof. Entrances are rare hillside adits.
+  function caveAt(x,y,z,v=GEN,h,passages){
+    if(v<6){
+      if(y<2||Math.abs(vnoise3(x/14,y/9,z/14,31)-.5)>=CAVE)return false;
+      return Math.abs(vnoise3(x/14,y/9,z/14,32)-.5)<CAVE;
+    }
+    if(y<2)return false;
+    h=h??heightAt(x,z,v);
+    // Keep a two-block floor beneath access passages, including intersections
+    // with the noise caves, so the route does not become an unexpected shaft.
+    const corridors=passages||cavePassages(x,z);
+    for(const py of corridors){const floor=Math.floor(py-2.15);if(y>=floor-1&&y<=floor)return false;}
+    if(corridors.some(py=>Math.abs(y+.5-py)<1.65))return true;
+    return deepCaveAt(x,y,z,h);
   }
-  function heightAt(x, z) {
+  function cavePassages(x,z){
+    const rx=Math.floor(x/96),rz=Math.floor(z/96),passages=[];
+    for(let a=rx-1;a<=rx+1;a++)for(let b=rz-1;b<=rz+1;b++){
+      const e=caveEntrance(a,b);if(!e)continue;
+      const dx=e.end[0]-e.start[0],dz=e.end[2]-e.start[2],t=((x+.5-e.start[0])*dx+(z+.5-e.start[2])*dz)/(dx*dx+dz*dz);
+      if(t<0||t>1.04)continue;
+      const px=e.start[0]+dx*t,pz=e.start[2]+dz*t;
+      if((x+.5-px)**2+(z+.5-pz)**2<1.65**2)passages.push(e.start[1]+(e.end[1]-e.start[1])*t);
+    }
+    return passages;
+  }
+  function deepCaveAt(x,y,z,h){
+    const depth=h-y;if(y<2||depth<11)return false;
+    const width=.062*Math.min(1,(depth-10)/4);
+    return Math.abs(vnoise3(x/14,y/9,z/14,31)-.5)<width&&Math.abs(vnoise3(x/14,y/9,z/14,32)-.5)<width;
+  }
+  const caveEntranceCache=new Map();
+  function caveEntrance(rx,rz){
+    const key=rx+','+rz;if(caveEntranceCache.has(key))return caveEntranceCache.get(key);
+    caveEntranceCache.set(key,null);
+    if(hash(rx,rz,17101)>.22)return null;
+    // Select a genuinely steep slope. Flat grassland, beaches and snow plains
+    // never become shafts; the floor at the mouth meets the lower hillside.
+    let best=null;
+    for(let dz=16;dz<80;dz+=8)for(let dx=16;dx<80;dx+=8){
+      const x=rx*96+dx,z=rz*96+dz,h=heightAt(x,z,6);
+      if(h<SEA+8||h>H-24||inVillage(x,z))continue;
+      for(const [ux,uz]of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const rise=heightAt(x+ux*4,z+uz*4,6)-h;
+        if(rise>=4&&(!best||rise>best.rise))best={x,z,h,ux,uz,rise};
+      }
+    }
+    if(!best)return null;
+    const {x,z,h,ux,uz}=best,start=[x+.5,h+2.5,z+.5];let end=null,score=Infinity;
+    // End the gently descending passage inside an existing deep cave, never
+    // in a disconnected blind pit. At most one block down per three forward.
+    for(let forward=22;forward<=30;forward+=2)for(let side=-4;side<=4;side+=2)for(let down=5;down<=8;down++){
+      const ex=x+ux*forward-uz*side,ez=z+uz*forward+ux*side,ey=h+2-down,eh=heightAt(ex,ez,6);
+      if(eh-ey<15||!deepCaveAt(ex,ey,ez,eh))continue;
+      // Beyond the mouth the roof must rise above the passage. Reject
+      // routes that reopen as trenches on the far side of a ridge.
+      let roofed=true;for(let t=.25;t<=1;t+=.125){const px=x+(ex-x)*t,pz=z+(ez-z)*t,py=start[1]+(ey+.5-start[1])*t;if(heightAt(px,pz,6)<py+3){roofed=false;break;}}
+      if(!roofed)continue;
+      const cost=forward+Math.abs(side)*2+down;if(cost<score){end=[ex+.5,ey+.5,ez+.5];score=cost;}
+    }
+    const entry=end?{start,end}:null;caveEntranceCache.set(key,entry);return entry;
+  }
+  function alpineRise(x,z){
+    if(z>-640)return 0;
+    const rx=Math.floor(x/384),rz=Math.floor(z/384);let rise=0;
+    for(let a=rx-1;a<=rx+1;a++)for(let b=rz-1;b<=rz+1;b++){
+      const px=a*384+96+hash(a,b,12001)*192,pz=b*384+96+hash(a,b,12002)*192;
+      if(pz>-760)continue;
+      const dx=x-px,dz=z-pz,angle=Math.atan2(dz,dx),radius=105+hash(a,b,12003)*40;
+      const distance=Math.hypot(dx,dz)*(1+.14*Math.sin(angle*3+hash(a,b,12004)*6));
+      const t=Math.max(0,1-Math.max(0,distance-7)/radius);
+      rise=Math.max(rise,(145+hash(a,b,12005)*35)*Math.pow(t,1.35));
+    }
+    return rise;
+  }
+  function heightAt(x, z, version = GEN) {
     const n = vnoise(x / 48, z / 48, 1) * 0.6 + vnoise(x / 20, z / 20, 2) * 0.3 + vnoise(x / 8, z / 8, 3) * 0.1;
     const r = Math.max(0, vnoise(x / 90, z / 90, 13) - 0.55);          // 山脉：低频噪声超过阈值的地方隆起
-    return Math.min(58, Math.floor(10 + n * 34 + r * r * 260));
+    const base=Math.min(58, Math.floor(10 + n * 34 + r * r * 260));
+    const natural=version>=4?Math.min(H-14,Math.floor(base+alpineRise(x,z))):base;
+    const w=version>=5&&Ancient.at(x,z)&&!inVillage(x,z)?Ancient.weight(x,z):0;
+    return Math.floor(natural*(1-w)+(32+vnoise(x/80,z/80,16000)*6)*w);
   }
   // 群系：0 草原 / 1 沙漠 / 2 雪原
   // ---- 生成规则的版本 ----
   // 以后每次升级都可能加新物种，但不能让新长出来的树、花、石头钻进玩家已经盖好的房子里。三条规矩：
-  //   1. 地形（高低、水、草原/沙漠/雪原、洞）和村庄永远不变。新版本只能改“地表上长什么、岩层是哪种石头”。
-  //   2. 新手村周围（出生点 HOME_R 格内的区块）永远用第 1 版规则：新玩家看到的环境固定，老玩家的家也不会变。
+  //   1. 旧版本保留原地形；第 4 版在远北新增高山，新手村地形继续固定。
+  //   2. 新手村周围（HOME_R 格内）地表高度、植被和建筑布局固定第 1 版；第 6 版起仅未编辑区块地下采用安全覆土/新矿层，已编辑旧区块完全保留。
   //   3. 别处的区块，玩家第一次动它的时候把当时的版本记下来（World.set），以后一直按那个版本生成；没动过的区块用最新版。
   //      版本记在这个区块的改动表里：edits[区块].g = 'v2'（带个 v，免得被当成方块编号）。存档和联机都带着改动表走，不用另外传。
-  // 加新物种的做法：GEN 加 1，新规则写在 `v >= 新版本号` 的分支里；旧分支一个字都不要改。
-  const GEN = 3, HOME = [36, 8], HOME_R = 128;
+  // 加新物种时 GEN 加 1，生态用 v 分支、地下用 geologyVersion 分支；旧分支保持原样。
+  const GEN = 6, HOME = [36, 8], HOME_R = 128;
   const homeChunk = (cx, cz) => Math.hypot(cx * 16 + 8 - HOME[0], cz * 16 + 8 - HOME[1]) < HOME_R;
   // ---- 南北气候（第 2 版起）----
   // z 是“纬度”：z 越小越靠北、越冷，z 越大越靠南、越热。出生点（z≈8）在中部。分界线大约在 z = ±160（最近 ±110、最远 ±215），被噪声弄得弯弯曲曲，不是一条直线。
@@ -302,7 +385,8 @@
     if (y < 36 && vnoise3(x / 7, y / 4, z / 7, 53) > 0.88) return QUARTZ;
     return STONE;
   }
-  function oreAt(x, y, z, v = GEN) { // 岩层里的矿：2×2×2 的小团，越稀有埋得越深
+  function oreAt(x, y, z, v = GEN, geology) {
+    if(v>=6)return layeredOreAt(x,y,z,geology||geologyAt(x,z,heightAt(x,z,v))); // 岩层里的矿：2×2×2 的小团，越稀有埋得越深
     const rock = v >= 2 ? rockAt(x, y, z) : STONE; // 第 1 版只有普通岩石
     if (y <= 4 && vnoise3(x / 6, y / 3, z / 6, 41) > 0.74) return OBSIDIAN;       // 最深处成片的黑曜石
     // 晶洞：每个 16³ 的格子里最多一个，球心在格子中部。外壳方解石、内层紫水晶、中间空心
@@ -321,6 +405,44 @@
     if (c < 0.063) return y < 12 ? CRYSTAL : rock;
     if (c < 0.066) return y < 10 ? DIAMOND : rock;                   // 钻石最深
     if (c < 0.074) return y < 24 ? [EMERALD, RUBY, SAPPHIRE][biomeAt(x, z)] : rock; // 宝石跟着群系：草原绿宝石、沙漠红宝石、雪原蓝宝石
+    return rock;
+  }
+  // Depth is measured below this column's ground, never from sea level.
+  const ORE_LAYERS=Object.freeze([
+    {id:COAL,min:4,max:48,environment:'all',cell:6,chance:.16,radius:1.7},
+    {id:IRON,min:8,max:80,environment:'all',cell:6,chance:.13,radius:1.65},
+    {id:GOLD,min:14,max:96,environment:'hotMountain',cell:8,chance:.08,radius:1.45},
+    {id:CRYSTAL,min:20,max:128,environment:'coldMountain',cell:8,chance:.10,radius:1.45},
+    {id:DIAMOND,min:26,max:H-2,environment:'all',cell:8,chance:.065,radius:1.35},
+    {id:RUBY,min:18,max:96,environment:'hot',cell:8,chance:.07,radius:1.35},
+    {id:EMERALD,min:14,max:80,environment:'forest',cell:8,chance:.08,radius:1.4},
+    {id:SAPPHIRE,min:20,max:128,environment:'cold',cell:8,chance:.08,radius:1.4}
+  ].map(Object.freeze));
+  function geologyAt(x,z,h=heightAt(x,z,6)){
+    const biome=biomeAt(x,z),zone=climateAt(x,z),mountain=h>=44,cold=zone===0||biome===2,hot=zone===2||biome===1;
+    return {h,all:true,mountain,cold,hot,coldMountain:cold||mountain,hotMountain:hot||mountain,forest:(biome===0&&h>SEA+1&&h<75)||!!Ancient.at(x,z)};
+  }
+  function layeredOreAt(x,y,z,g){
+    const rock=rockAt(x,y,z),depth=g.h-y;
+    if(y<2)return rock;
+    if(y<=4&&depth>=20&&vnoise3(x/6,y/3,z/6,41)>.82)return OBSIDIAN;
+    const gx=x>>4,gy=y>>4,gz=z>>4;
+    if(depth>=20&&depth<=124&&(g.forest||g.mountain)&&hash(gx+gy*8191,gz,43)<.035){
+      const cx=gx*16+5+hash(gx,gz,44)*6,cy=gy*16+5+hash(gx,gy,45)*6,cz=gz*16+5+hash(gz,gy,46)*6;
+      const buried=heightAt(cx,cz,6)-cy,d=Math.hypot(x+.5-cx,y+.5-cy,z+.5-cz);
+      if(cy>=5&&buried>=24&&buried<=120&&d<3)return d<1.3?AIR:d<2.25?AMETHYST:CALCITE;
+    }
+    if(depth>=10&&vnoise3(x/9,y/5,z/9,47)>.92)return CALCITE;
+    for(const rule of ORE_LAYERS){
+      if(depth<rule.min||depth>rule.max||!g[rule.environment])continue;
+      const cell=rule.cell,cx=Math.floor(x/cell),cy=Math.floor(y/cell),cz=Math.floor(z/cell),seed=17200+rule.id*11;
+      const chance=rule.chance*(rule.id===IRON&&g.mountain?1.2:1);
+      if(hash(cx+cy*8191,cz,seed)>=chance)continue;
+      const margin=cell/2-rule.radius-.4,px=cx*cell+cell/2+(hash(cx+cy*8191,cz,seed+1)-.5)*margin*2,
+        py=cy*cell+cell/2+(hash(cx,cz+cy*8191,seed+2)-.5)*margin*2,pz=cz*cell+cell/2+(hash(cx-cy*8191,cz,seed+3)-.5)*margin*2;
+      const d=(x+.5-px)**2+((y+.5-py)/.85)**2+(z+.5-pz)**2;
+      if(d<rule.radius**2*(.82+hash(x+y*8191,z,seed+4)*.3))return rule.id;
+    }
     return rock;
   }
   // 0 无 / 1 阔叶树（草原）/ 2 松树（雪原）/ 3 枯木桩（沙漠）
@@ -350,7 +472,7 @@
     const key = rx + ',' + rz; if (villages.has(key)) return villages.get(key);
     let v = null;
     if (hash(rx, rz, 301) < 0.4) {
-      const cx = rx * REGION + 48 + Math.floor(hash(rx, rz, 302) * (REGION - 96)), cz = rz * REGION + 48 + Math.floor(hash(rx, rz, 303) * (REGION - 96)), ch = heightAt(cx, cz);
+      const cx = rx * REGION + 48 + Math.floor(hash(rx, rz, 302) * (REGION - 96)), cz = rz * REGION + 48 + Math.floor(hash(rx, rz, 303) * (REGION - 96)), ch = heightAt(cx, cz,4);
       if (biomeAt(cx, cz) === 0 && ch > SEA + 3 && surfaceAt(cx, cz, ch) === MOSS) {
         const town = hash(rx, rz, 304) < 0.25, n = town ? 10 + Math.floor(hash(rx, rz, 305) * 3) : 5 + Math.floor(hash(rx, rz, 305) * 3), houses = [];
         const WALLS = [8, 10, 9, 93, 94, 91], ROOFS = [55, 53, 55, 92];
@@ -358,7 +480,7 @@
           const r = k => hash(cx + i * 7, cz - i * 13, k), special = i >= n ? i - n + 1 : 0; // special 1 = 大屋，2 = 瞭望塔
           const ang = (i + r(310) * 0.7) / (n + (town ? 2 : 0)) * 6.283, dist = (i % 2 ? 10 : 17) + r(311) * (town ? 9 : 4) + (town && i % 3 === 0 ? 8 : 0);
           const w = special === 1 ? 9 : special === 2 ? 5 : 5 + 2 * Math.floor(r(312) * 2), dp = special === 1 ? 7 : special === 2 ? 5 : 5 + 2 * Math.floor(r(313) * 2);
-          const hx = Math.round(cx + Math.cos(ang) * dist), hz = Math.round(cz + Math.sin(ang) * dist), gy = heightAt(hx, hz);
+          const hx = Math.round(cx + Math.cos(ang) * dist), hz = Math.round(cz + Math.sin(ang) * dist), gy = heightAt(hx, hz,4);
           if (gy <= SEA + 2 || biomeAt(hx, hz) !== 0 || Math.abs(gy - ch) > 7) continue;                 // 落在水边、别的群系或落差太大的位置：这间不建
           const ax = hx - (w >> 1), az = hz - (dp >> 1);
           if (houses.some(h => ax < h.ax + h.w + 2 && ax + w + 2 > h.ax && az < h.az + h.d + 2 && az + dp + 2 > h.az)) continue; // 和已有的房子挨得太近：不建
@@ -425,9 +547,13 @@
     }
   }
 
-  function rareHerbAt(x,z,h,ground){
+  function rareHerbAt(x,z,h,ground,version=GEN){
     const r=hash(x,z,9317),special=hash(x,z,19427);
-    if(ground===SNOW&&h>=40&&special<.004)return 350+HerbGrades.tier(hash(x,z,19428));
+    if(ground===SNOW&&h>=40&&special<(h>=150?.012:.004)){
+      const rank=HerbGrades.tier(hash(x,z,19428));
+      const summit=h>=150&&[-12,12].every(d=>heightAt(x+d,z)<=h+6&&heightAt(x,z+d)<=h+6);
+      return 350+(version>=4&&!summit?Math.min(1,rank):rank);
+    }
     if(ground===MOSS&&h>SEA+3&&h<44&&special<.002)return 355+HerbGrades.tier(hash(x,z,19428));
     if(ground===SNOW&&h>=40&&r<.009)return 311;
     if(ground===MOSS&&h>SEA+1&&h<40&&climateAt(x,z)!==0&&r<.003)return 310;
@@ -439,24 +565,26 @@
     return 0;
   }
   function genChunk(cx, cz, gen = GEN) {
-    const v = homeChunk(cx, cz) ? 1 : gen; // 这个区块按哪一版规则生成
-    const d = new Uint16Array(CH * CH * 64), x0 = cx * CH, z0 = cz * CH;
+    const v = homeChunk(cx, cz) ? 1 : gen, geologyVersion=gen>=6?6:v; // 这个区块按哪一版规则生成
+    const heightAt=(x,z)=>Core.heightAt(x,z,v),ceiling=v>=4?H:64;
+    const d = new Uint16Array(CH * CH * ceiling), x0 = cx * CH, z0 = cz * CH;
     const put = (x, y, z, id, onlyAir) => {
-      if (x < 0 || x >= CH || z < 0 || z >= CH || y < 0 || y >= 64) return;
+      if (x < 0 || x >= CH || z < 0 || z >= CH || y < 0 || y >= ceiling) return;
       const i = x + z * CH + y * CH * CH;
       if (!onlyAir || d[i] === AIR) d[i] = id;
     };
     let flowers = 0, bushes = 0;
     for (let z = 0; z < CH; z++) for (let x = 0; x < CH; x++) {
-      const wx = x0 + x, wz = z0 + z, h = heightAt(wx, wz), top = surfaceAt(wx, wz, h);
+      const wx = x0 + x, wz = z0 + z, h = heightAt(wx, wz), top = v>=5&&Ancient.at(wx,wz)&&h>SEA+1?MOSS:surfaceAt(wx, wz, h);
       const sub = top === SAND ? SAND : top === STONE ? STONE : DIRT;
+      const geology=geologyVersion>=6?geologyAt(wx,wz,h):null,passages=geologyVersion>=6?cavePassages(wx,wz):null;
       const roof = h <= SEA + 4 ? h - 5 : h; // 洞可以开口到地表，但水边/水下留 5 格厚的壳，免得洞壁贴着不会流动的水
       for (let y = 0; y <= h; y++) {
-        if (y <= roof && caveAt(wx, y, wz)) continue;
-        put(x, y, z, y < h - 3 || top === STONE ? oreAt(wx, y, wz, v) : y < h ? sub : v >= 2 && top === SAND && h <= SEA + 1 && vnoise3(wx / 7, 0, wz / 7, 90) > 0.7 ? COBBLE : top); // 水边和浅水底的沙地上，成片的鹅卵石滩（一片大约 5–10 格宽） // 裸岩山体表面也露矿
+        if (y <= roof && caveAt(wx, y, wz,geologyVersion,h,passages)) continue;
+        put(x, y, z, y < h - 3 || top === STONE ? oreAt(wx, y, wz,geologyVersion,geology) : y < h ? sub : v >= 2 && top === SAND && h <= SEA + 1 && vnoise3(wx / 7, 0, wz / 7, 90) > 0.7 ? COBBLE : top); // 水边和浅水底的沙地上，成片的鹅卵石滩（一片大约 5–10 格宽） // 裸岩山体表面也露矿
       }
       for (let y = h + 1; y <= SEA; y++) put(x, y, z, WATER);
-      if (top === MOSS && d[x + z * CH + h * CH * CH] === MOSS) { // 草原的草地上：每个区块花不超过 6 朵、浆果丛不超过 2 丛
+      if (!(v>=5&&Ancient.at(wx,wz)) && top === MOSS && d[x + z * CH + h * CH * CH] === MOSS) { // 草原的草地上：每个区块花不超过 6 朵、浆果丛不超过 2 丛
         const r = hash(wx, wz, 77), zone = climateAt(wx, wz);
         if (r < 0.006 && bushes < 2) { bushes++; put(x, h + 1, z, 71); }
         else if (v < 2) { if (r > 0.97 && flowers < 6) { flowers++; put(x, h + 1, z, 68 + Math.floor(hash(wx, wz, 78) * 3)); } } // 第 1 版：只有红黄蓝三种花
@@ -475,15 +603,16 @@
     // Sparse medicinal plants: coordinate hashing keeps generation stable across reloads.
     if(v>=3)for(let z=0;z<CH;z++)for(let x=0;x<CH;x++){ // 第 3 版才有药草
       const wx=x0+x,wz=z0+z,h=heightAt(wx,wz),base=d[x+z*CH+h*CH*CH],at=x+z*CH+(h+1)*CH*CH;
-      const herb=rareHerbAt(wx,wz,h,base);if(herb&&h<H-2&&!d[at]&&!inVillage(wx,wz))put(x,h+1,z,herb);
+      const herb=rareHerbAt(wx,wz,h,base,v);if(herb&&h<H-2&&!d[at]&&!inVillage(wx,wz))put(x,h+1,z,herb);
     }
     // 树可能跨区块：扫描外扩 6 格内的树（枝最远伸出 4 格，枝头的树冠再 2 格），只写落在本区块的部分
     for (let z = -6; z < CH + 6; z++) for (let x = -6; x < CH + 6; x++) {
       const wx = x0 + x, wz = z0 + z, kind = treeAt(wx, wz);
-      if (!kind || (kind === 4 && v < 2)) continue; // 大王椰子是第 2 版加的
+      if(v>=5&&Ancient.at(wx,wz))continue;
+      if ((v>=4&&heightAt(wx,wz)>110)||!kind || (kind === 4 && v < 2)) continue; // 大王椰子是第 2 版加的
       if (inVillage(wx, wz)) continue; // 村子的广场上、房子周围 3 格内不长树
       const hh = heightAt(wx, wz);
-      if (hh > SEA + 4 && caveAt(wx, hh, wz)) continue; // 脚下正好是洞口就不长树
+      if (hh > SEA + 4 && caveAt(wx, hh, wz,geologyVersion,hh)) continue; // 脚下正好是洞口就不长树
       const base = hh + 1, log = kind === 2 ? 182 : woodLogAt(wx, wz), rnd = k => hash(wx, wz, k);
       const crown = v >= 2 && kind === 1 ? forestAt(wx,wz).leaf : LEAF;
       // 一团树冠：以 (cx, cy, cz) 为中心，下两层半径 r、上两层半径 r-1，四角随机缺一些
@@ -549,8 +678,24 @@
       }
       for (let dy = 0; dy < th; dy++) put(x, base + dy, z, log);
     }
+    if(v>=5)Ancient.decorate(put,x0,z0,heightAt,hash,inVillage);
     buildVillages(put, x0, z0);
     return d;
+  }
+
+  // A complete connected component must be a two-wide row or a two-wide,
+  // two-high wall. Never silently select a pair out of an L or a longer row.
+  function chestGroup(get,x,y,z){
+    const id=get(x,y,z),single={keys:[[x,y,z].join(',')],cells:[[x,y,z]],min:[x,y,z],size:[1,1,1],axis:0};
+    if(!isChest(id))return single;
+    const cells=[[x,y,z]],seen=new Set(single.keys),dirs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    for(let i=0;i<cells.length;i++)for(const d of dirs){const q=cells[i].map((v,a)=>v+d[a]),k=q.join(',');if(!seen.has(k)&&get(...q)===id){seen.add(k);cells.push(q);if(cells.length>4)return single;}}
+    if(cells.length!==2&&cells.length!==4)return single;
+    const min=[0,1,2].map(a=>Math.min(...cells.map(q=>q[a]))),size=min.map((v,a)=>Math.max(...cells.map(q=>q[a]))-v+1);
+    const axis=size[0]===2&&size[2]===1?0:size[2]===2&&size[0]===1?2:-1;
+    if(axis<0||size[1]!==cells.length/2)return single;
+    cells.sort((a,b)=>a[1]-b[1]||a[axis]-b[axis]);
+    return {keys:cells.map(q=>q.join(',')),cells,min,size,axis};
   }
 
   // ---- 世界：区块数据 + 玩家改动 ----
@@ -903,6 +1048,44 @@
         pane.idx.push(q, q + 1, q + 2, q, q + 2, q + 3);
       }
     };
+    // Subdivided, gently inset silhouette; shared world coordinates keep edges joined.
+    const strawSurface=(x,y,z,f)=>{
+      const steps=paper?2:6,origin=[x,y,z];
+      const point=(u,v)=>{
+        const local=f.c[0].map((c,a)=>c+(f.c[1][a]-c)*u+(f.c[3][a]-c)*v);
+        const jitter=hash(Math.round((x0+x+local[0])*12),Math.round((y+local[1])*12)*997+Math.round((z0+z+local[2])*12),1921);
+        return local.map((q,a)=>{
+          if(q!==0&&q!==1)return origin[a]+q;
+          const d=[0,0,0];d[a]=q===0?-1:1;
+          if(at(x+d[0],y+d[1],z+d[2])===53)return origin[a]+q;
+          return origin[a]+q+(q===0?1:-1)*(.012+jitter*.028);
+        });
+      };
+      for(let j=0;j<steps;j++)for(let i=0;i<steps;i++){
+        const corners=[[i/steps,j/steps],[(i+1)/steps,j/steps],[(i+1)/steps,(j+1)/steps],[i/steps,(j+1)/steps]],base=solid.pos.length/3;
+        for(const [u,v] of corners){solid.pos.push(...point(u,v));solid.nor.push(...f.d);
+          const uv=UV[0].map((c,a)=>c+(UV[1][a]-c)*u+(UV[3][a]-c)*v);solid.uv.push((20+uv[0])/ATLAS_TILES,uv[1]);solid.col.push(f.s,f.s*.98,f.s*(1.14-.22*f.s));}
+        solid.idx.push(base,base+1,base+2,base,base+2,base+3);
+      }
+    };
+    // Small bent straw bundles share the block mesh: no objects or per-frame work.
+    const strawFace=(x,y,z,f)=>{
+      if(paper)return;
+      const N=f.d,U=N[1]?[1,0,0]:[N[2],0,-N[0]],V=N[1]?[0,0,-N[1]]:[0,1,0];
+      const count=profile.roundLogs?12:5;
+      for(let j=0;j<count;j++){
+        const seed=k=>hash(x0+x+j*19,y*131+z0+z,k),u=.035+seed(1911)*.93,v=.04+seed(1912)*.78;
+        const len=.16+seed(1913)*.28,lean=(seed(1914)-.5)*.12,r=.006+seed(1915)*.007;
+        const centers=[0,.55,1].map(t=>[0,1,2].map(a=>[x,y,z][a]+.5+N[a]*(.475+Math.sin(t*Math.PI*.8)*(.035+seed(1916)*.045))+U[a]*(u-.5+lean*t*t)+V[a]*(v-.5+len*t)));
+        for(let k=0;k<2;k++)for(let side=0;side<3;side++){
+          const ring=(station,corner)=>{const angle=corner*Math.PI*2/3,rad=r*(station===2?.18:1);return centers[station].map((c,a)=>c+U[a]*Math.cos(angle)*rad+N[a]*Math.sin(angle)*rad);};
+          const P=[ring(k,side),ring(k,side+1),ring(k+1,side+1),ring(k+1,side)],a=P[1].map((q,i)=>q-P[0][i]),b=P[3].map((q,i)=>q-P[0][i]);
+          const normal=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],mag=Math.hypot(...normal)||1,base=solid.pos.length/3,tone=.88+seed(1917)*.12;
+          for(let q=0;q<4;q++){solid.pos.push(...P[q]);solid.nor.push(...normal.map(n=>n/mag));solid.uv.push((20+.08+seed(1918)*.8+UV[q][0]*.025)/ATLAS_TILES,.1+UV[q][1]*.65);solid.col.push(tone,tone*.98,tone*.93);}
+          solid.idx.push(base,base+1,base+2,base,base+2,base+3);
+        }
+      }
+    };
     const lamps = []; // 本区块和周围八个区块里的灯（换算成本区块的局部坐标）：灯光只在建网格时算，不做逐帧光照
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const d = world.chunk(cx + dx, cz + dz);
@@ -1157,6 +1340,17 @@
         clump(x,y,z,131,.5,.5,.06,[.12,.22,.29,.34][phase],.4,.2,.12,.9);
         if(phase>=2){const r=phase===2?.13:.29;clump(x,y,z,161,.5,.5,plant.top*.65,r,.1,.4,.08,1);clump(x,y,z,161,.5,.5,plant.top*.72,r*.64,.6,.8,.12,1);}
       }
+      if(plant?.ancient){
+        const h=plant.top,stem=b===850?.9:b===851?1.4:.12;
+        slab(x+.47,y,z+.47,x+.53,y+stem,z+.53,9);
+        const count=b===851?6:8;
+        for(let i=0;i<count;i++){const a=i*Math.PI*2/count+hash(x0+x,z0+z,16050),dx=Math.cos(a),dz=Math.sin(a);
+          for(let j=1;j<=5;j++){const t=j/5,r=(b===851?.3:.78)*t,yy=stem+Math.sin(t*Math.PI)*h*.32-t*.15;
+            const spread=(1-t)*.23+.025;
+            for(const side of [-1,1])clump(x,y,z,31,.5+dx*r-dz*spread*side,.5+dz*r+dx*spread*side,yy,.12+(1-t)*.12,a,a,.3,.78);
+          }
+        }return;
+      }
       if(plant?.full){const q=plant.quadrant;cross(x,y,z,plant.tile,q?(q[1]? .01:.51):.01,q?(q[1]? .49:.99):.99,0,plant.top,PLAIN,q?q[0]*.5+.01:.01,q?q[0]*.5+.49:.99,.72);return;}
       if(plant){ // 新植物：下面一截绿茎，上面是贴图里的那一小块
         if(plant.stem)cross(x,y,z,29,0.01,0.5,0,plant.stem,PLAIN);
@@ -1278,12 +1472,16 @@
       if ((roundLogs || b===833) && LOGS.has(b)) { roundLog(b, x, y, z); continue; }
       if (profile.framedGlass && b === GLASS) { framedGlass(x, y, z); continue; }
       const out = b === WATER ? water : GLASS_TINT[b] ? glass : solid, tint = GLASS_TINT[b] || [1, 1, 1];
-      const chestWood = isChest(b) ? WOODS.find(w => w.chest === b) : null, chestFront = chestWood && (CHEST_FRONT.find(f => { const n = at(x + f.d[0], y + f.d[1], z + f.d[2]); return n === AIR || n === WATER || see(n); }) || CHEST_FRONT[0]); // 正面朝着第一个空着的方向（靠墙放的箱子锁扣朝外）
+      const chestWood = isChest(b) ? WOODS.find(w => w.chest === b) : null;
+      const chest = chestWood && chestGroup(at,x,y,z), merged = chest?.keys.length>1;
+      const frontFaces = merged ? CHEST_FRONT.filter(f=>!f.d[chest.axis]) : CHEST_FRONT;
+      const chestFront = chestWood && (frontFaces.find(f=>chest.cells.some(q=>{const n=at(...q.map((v,a)=>v+f.d[a]));return n===AIR||n===WATER||see(n);})) || frontFaces[0]);
       const waterVisual = b === WATER && world.water ? world.water.visual(x0+x,y,z0+z) : null;
       for (const f of FACES) {
         const n = at(x + f.d[0], y + f.d[1], z + f.d[2]);
-        // 实心块：邻居是空气/水/（镂空的）树叶才画；水：只在邻居是空气时画
-        if (!(n === AIR || (n === WATER && b !== WATER) || (see(n) && n !== b) || (roundLogs && LOGS.has(n) && !LOGS.has(b)))) continue; // 圆木旁边：四个角露出空隙，邻居的面也要画
+        // 液体不占满整格：岸壁/上方方块的面必须保留，否则低液面旁会露出世界背面。
+        if (!(n === AIR || ((n === WATER || n === LAVA) && n !== b) || (see(n) && n !== b) || (roundLogs && LOGS.has(n) && !LOGS.has(b)))) continue; // 圆木旁边：四个角露出空隙，邻居的面也要画
+        if(b===53){strawSurface(x,y,z,f);strawFace(x,y,z,f);continue;}
         const v = out.pos.length / 3, tile = chestWood && f.t === 1 && f !== chestFront ? chestWood.chestSide : BLOCKS[b].tiles[f.t], ao = [3, 3, 3, 3]; // 箱子只有正面有锁扣
         // 头顶 6 格内有实心方块（树叶不算）= 照不到天光：洞里、屋檐下变暗，越深越暗
         let cov = 1;
@@ -1303,7 +1501,7 @@
         }
         const top = b === WATER && at(x, y + 1, z) !== WATER ? 0.88 : 1; // 水面略低于方块顶
         for (let i = 0; i < 4; i++) {
-          if (b !== WATER) {
+          if (b !== WATER && !merged) {
             const [s1, s2, cr] = f.ao[i];
             const A = occ(x + s1[0], y + s1[1], z + s1[2]), B = occ(x + s2[0], y + s2[1], z + s2[2]);
             ao[i] = A && B ? 0 : 3 - A - B - occ(x + cr[0], y + cr[1], z + cr[2]);
@@ -1314,6 +1512,14 @@
           out.nor.push(f.d[0], f.d[1], f.d[2]);
           // World-coordinate seed: unchanged by chunk rebuilds or save/load.
           let tu=UV[i][0],tv=UV[i][1],tone=1,warm=0;
+          if(merged){
+            // Map each exterior face to its fraction of one continuous chest skin.
+            const ua=f.c[1].findIndex((v,a)=>v!==f.c[0][a]),va=f.c[3].findIndex((v,a)=>v!==f.c[0][a]);
+            const uvAt=a=>{const q=[x,y,z][a]+f.c[i][a]-chest.min[a];return q/chest.size[a];};
+            tu=f.c[1][ua]>f.c[0][ua]?uvAt(ua):1-uvAt(ua);
+            tv=f.c[3][va]>f.c[0][va]?uvAt(va):1-uvAt(va);
+            tu=.01+.98*tu;tv=.01+.98*tv;
+          }
           if(b===COBBLE){
             const seed=Math.floor(hash(x0+x,y*97+z0+z,1681)*8);
             if(seed&4)tu=1-tu;
@@ -1326,7 +1532,7 @@
           if(b===WATER){out.flow.push(...(waterVisual?waterVisual.flow:[0,0,0,1]));out.foam.push(waterVisual?waterVisual.foam:0);}
         }
         // 沿 AO 更平滑的对角线切分
-        if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(v + 1, v + 2, v + 3, v + 1, v + 3, v);
+        if (b !== WATER && b !== LAVA && ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(v + 1, v + 2, v + 3, v + 1, v + 3, v);
         else out.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
         if (b === GLASS) { // High 档的玻璃面：同一个面再铺一层（稍微往外一点，不和框打架），game.js 用会反光的半透明材质画，其余档不显示
           const q = pane.pos.length / 3;
@@ -1370,6 +1576,6 @@
   }
 
   const cobbleModel=()=>{const out={pos:[],nor:[],uv:[],col:[],idx:[]};for(const f of FACES)cobbleFace(out,0,0,0,f,0,0,0,f.s);return out;};
-  const Core = { plantCollisionBox, RENDER_PROFILES, forestAt, treeAt, BEDS, bedOf, isBed, VINE, vineInfo, vineSupported, FLOWER_STAGES, FLOWER_BUDS, FRUIT_BUDS, rareHerbAt, roofHeight, bedParts, GLASS_TINT, LAVA, TNT, FURNACE, CAMPFIRE, cobbleModel, GEN, climateAt, SLIME, PLANTS, FARMLAND, villageIn, REGION, CH, H, SEA, AIR, WATER, STONE, GLASS, LAMP, PASS, see, WOODS, doorBase, isChest, woodLogAt, shapeBoxes, stairInfo, slabInfo, ladderInfo, ladderSupported, hash, biomeAt, caveAt, BLOCKS, ATLAS_TILES, heightAt, genChunk, World, meshChunk, raycast };
+  const Core = { ORE_LAYERS, oreAt, geologyAt, caveEntrance, AncientForests:Ancient, inVillage, MINERALS, mineralDrop, plantCollisionBox, RENDER_PROFILES, forestAt, treeAt, BEDS, bedOf, isBed, VINE, vineInfo, vineSupported, FLOWER_STAGES, FLOWER_BUDS, FRUIT_BUDS, rareHerbAt, roofHeight, bedParts, GLASS_TINT, LAVA, TNT, FURNACE, CAMPFIRE, cobbleModel, GEN, climateAt, SLIME, PLANTS, FARMLAND, villageIn, REGION, CH, H, SEA, AIR, WATER, STONE, GLASS, LAMP, PASS, see, WOODS, doorBase, isChest, chestGroup, woodLogAt, shapeBoxes, stairInfo, slabInfo, ladderInfo, ladderSupported, hash, biomeAt, caveAt, BLOCKS, ATLAS_TILES, heightAt, genChunk, World, meshChunk, raycast };
   if (typeof module !== 'undefined') module.exports = Core; else root.Core = Core;
 })(this);

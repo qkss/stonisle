@@ -2,7 +2,7 @@
   const clock={value:0};
   const wood=new THREE.MeshLambertMaterial({color:0x966b3e}),char=new THREE.MeshLambertMaterial({color:0x30251b});
   const rope=new THREE.MeshLambertMaterial({color:0x8e734e});
-  function fireMaterial(opacity){
+  function fireMaterial(opacity,hot=false){
     const m=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity,depthWrite:false,side:THREE.FrontSide});
     m.onBeforeCompile=s=>{s.uniforms.torchTime=clock;s.vertexShader='uniform float torchTime; varying vec3 fireNormal; varying vec3 fireView; varying float fireHeight;\n'+s.vertexShader;s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       float tip=position.y/.28;
@@ -18,9 +18,10 @@
       float edge=pow(abs(dot(normalize(fireNormal),normalize(fireView))),.85);
       diffuseColor.a*=smoothstep(.0,.6,edge)*(1.0-smoothstep(.65,1.0,fireHeight))*.8;
     `);
-    };m.customProgramCacheKey=()=>`torch-fire-soft-v2-${opacity}`;return m;
+    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= '+(hot?'2.8':'1.25')+';');
+    };m.customProgramCacheKey=()=>`torch-fire-radiant-v3-${opacity}-${hot}`;return m;
   }
-  const outer=fireMaterial(.65),inner=fireMaterial(.9);
+  const outer=fireMaterial(.65),inner=fireMaterial(.98,true);
   function tongue(height,radius,core){
     const pos=[],col=[],idx=[],rings=12,sides=12;
     for(let i=0;i<=rings;i++){
@@ -42,8 +43,17 @@
     }`,
     fragmentShader:`varying float life; void main(){float r=length(gl_PointCoord-.5)*2.0;float a=(1.0-smoothstep(.1,1.0,r))*life;gl_FragColor=vec4(1.0,.72,.22,a*1.4);}`
   });
+  // Small additive halo belongs to the flame, not a blur over the whole scene.
+  let haloMaterial;
+  function halo(){
+    if(!haloMaterial){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32);
+      g.addColorStop(0,'rgba(255,233,171,.42)');g.addColorStop(.24,'rgba(255,175,62,.18)');g.addColorStop(1,'rgba(255,116,24,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+      haloMaterial=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:true,toneMapped:false});}
+    // Decorative glow must never participate in the world interaction raycast.
+    const glow=new THREE.Sprite(haloMaterial);glow.raycast=()=>{};glow.position.y=.69;glow.scale.set(.38,.48,1);glow.renderOrder=0;return glow;
+  }
   function create(natural,sparksEnabled=true){
-    const group=new THREE.Group();
+    const group=new THREE.Group();group.add(halo());
     const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.033,.025,.55,10),natural&&NaturalTools.material(0)||wood);shaft.position.y=.275;group.add(shaft);
     const head=new THREE.Mesh(new THREE.CylinderGeometry(.055,.043,.13,10),natural&&NaturalTools.material(5)||char);head.position.y=.535;group.add(head);
     for(let i=0;i<5;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(.047+i*.001,.005,5,16),rope);ring.rotation.x=Math.PI/2;ring.position.y=.49+i*.017;group.add(ring);}

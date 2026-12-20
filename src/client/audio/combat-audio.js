@@ -49,7 +49,26 @@
   th.connect(tg);tg.connect(ctx.destination);th.start(u);th.stop(u+.13);parts.push(th,tg);
   th.onended=()=>{for(const n of parts)n.disconnect();};
  }
- window.CombatAudio={laserCharge:k=>laser(false,k),laserFire:()=>laser(true),unlock,swing:()=>burst(false),hit:()=>burst(true),pickup,craft,chest};
+ let lastBite=-1;
+ function bite(){
+  unlock();if(!enabled||!ctx||ctx.state!=='running')return;
+  const t=ctx.currentTime;if(t-lastBite<.18)return;lastBite=t;
+  for(const delay of [0,.065]){const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),at=t+delay;
+   src.buffer=noise;f.type='bandpass';f.Q.value=.8;f.frequency.setValueAtTime(1700,at);f.frequency.exponentialRampToValueAtTime(300,at+.15);
+   g.gain.setValueAtTime(.001,at);g.gain.exponentialRampToValueAtTime(delay?.10:.19,at+.008);g.gain.exponentialRampToValueAtTime(.001,at+.16);
+   src.connect(f);f.connect(g);g.connect(ctx.destination);src.start(at);src.stop(at+.17);src.onended=()=>{src.disconnect();f.disconnect();g.disconnect();};
+  }
+ }
+ let lastBurn=-1;
+ function burn(){
+  unlock();if(!enabled||!ctx||ctx.state!=='running')return;
+  const t=ctx.currentTime;if(t-lastBurn<.45)return;lastBurn=t;
+  const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();src.buffer=noise;src.loop=true;
+  f.type='bandpass';f.Q.value=.65;f.frequency.setValueAtTime(1900,t);f.frequency.exponentialRampToValueAtTime(680,t+.43);
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.085,t+.035);g.gain.setValueAtTime(.06,t+.2);g.gain.exponentialRampToValueAtTime(.001,t+.44);
+  src.connect(f);f.connect(g);g.connect(ctx.destination);src.start(t);src.stop(t+.45);src.onended=()=>{src.disconnect();f.disconnect();g.disconnect();};
+ }
+ window.CombatAudio={laserCharge:k=>laser(false,k),laserFire:()=>laser(true),unlock,bite,burn,swing:()=>burst(false),hit:()=>burst(true),pickup,craft,chest};
  document.addEventListener('pointerdown',unlock,{capture:true});document.addEventListener('keydown',unlock,{capture:true});
  const toggle=document.getElementById('combatAudio');if(toggle){toggle.checked=enabled;toggle.onchange=()=>{enabled=toggle.checked;localStorage.setItem(key,enabled?'on':'off');if(enabled)unlock();};}
 })();

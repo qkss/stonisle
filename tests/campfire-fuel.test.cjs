@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {FUEL,burning,stoke}=require('../src/client/world/farm.js');
+const source=fs.readFileSync('src/client/world/farm.js','utf8');
+const ctx={st:{fires:{},fireFuel:{a:[{id:6,n:2},null,null,null]}},game:{time:10},FUEL,FIRE:179,burning,stoke,get:()=>179,save(){},flames(){}};
+vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('  function ignite('),source.indexOf('  function drawFire(')),ctx);
+assert.equal(ctx.ignite('a'),true);assert.equal(ctx.st.fireFuel.a[0].n,1);assert.equal(ctx.st.fires.a,70);
+assert.equal(ctx.ignite('a'),false);assert.equal(ctx.st.fireFuel.a[0].n,1);
+ctx.game.time=70;assert.equal(ctx.ignite('a'),true);assert.equal(ctx.st.fireFuel.a[0],null);
+ctx.game.time=130;assert.equal(ctx.ignite('a'),false);
+ctx.st.fireFuel.a=[{id:3,n:10}];assert.equal(ctx.ignite('a'),false);
+console.log('Campfire fuel: consumes one at ignition, queues fuel, extinguishes when empty, rejects nonfuel.');

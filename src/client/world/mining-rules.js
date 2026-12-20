@@ -58,6 +58,16 @@
       for(const r of Object.values(saved||{}))if(r && [r.x,r.y,r.z,r.id].every(Number.isInteger) && r.y>0 && blocks[r.id] && Number.isFinite(r.progress) && r.progress>0 && r.progress<1)
         this.records[`${r.x},${r.y},${r.z}`]={x:r.x,y:r.y,z:r.z,id:r.id,progress:r.progress};
     }
+    // One transition at sunset (65%) and one at sunrise, not every dusk frame.
+    // Absolute cycle index also catches sleeping/skipping an entire day.
+    syncTime(time,day=600){
+      if(!Number.isFinite(time)||!Number.isFinite(day)||day<=0)return false;
+      const cycle=Math.floor(time/day);
+      const phase=cycle*2+(time>=cycle*day+day*.65?1:0);
+      if(this.phase===undefined){this.phase=phase;return false;}
+      if(this.phase===phase)return false;
+      this.phase=phase;this.records=Object.create(null);return true;
+    }
     clear(x,y,z){delete this.records[`${x},${y},${z}`];}
     get(hit,id){
       const r=this.records[`${hit.x},${hit.y},${hit.z}`];

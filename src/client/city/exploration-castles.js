@@ -126,8 +126,8 @@
  }
  const api={TYPES,plan,generator,getTemplate,guardSpec,gateSquads};if(typeof module!=='undefined'){module.exports=api;return;}root.ExplorationCastles=api;
  let ready=new Set(),signs=[];
- api.update=function(){const g=root.game;if(!g||!root.Home||!root.CastleTown?.letteringReady)return;
-  for(const site of g.exploration?.sites||[]){if(ready.has(site.id)||Math.hypot(g.p.x-site.x,g.p.z-site.z)>180)continue;
+ api.update=function(){const g=root.game;if(!g||!root.Home||!root.CastleTown)return;
+  for(const site of g.exploration?.sites||[]){if(ready.has(site.id)||Math.hypot(g.p.x-site.x,g.p.z-site.z)>180||!CastleTown.lettering())continue;
    const chest={x:site.x,y:(site.base||30)+11,z:site.z-9};
    if(!root.Net?.guest&&C.isChest(g.world.get(chest.x,chest.y,chest.z)))Home.seedChest(chest,{[site.blueprint]:1,291:6,292:2},site.id+'-reward-v1');
    signs.push(...CastleTown.gateInscriptions(g,site.name,[{p:[site.x+.5,(site.base||30)+6.5,site.z+82.025],r:0,a:[site.x,(site.base||30)+6,site.z+81],w:6.4,h:.88}]));ready.add(site.id);

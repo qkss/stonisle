@@ -4,7 +4,7 @@ class SharedDrops {
   prune(now=Date.now()){for(const [key,d] of this.items)if(now-d.created>300000)this.items.delete(key);for(const [key,r] of this.receipts)if(now-r.created>300000)this.receipts.delete(key);}
   create(owner, data, now=Date.now()){
     this.prune(now);
-    if(!data||typeof data.key!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(data.key)||!Number.isInteger(data.id)||data.id<=0||data.id>4096||![data.x,data.y,data.z].every(Number.isFinite)||data.y<0||data.y>65)return null;
+    if(!data||typeof data.key!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(data.key)||!Number.isInteger(data.id)||data.id<=0||data.id>4096||![data.x,data.y,data.z].every(Number.isFinite)||data.y<0||data.y>225)return null;
     const key=owner+'-'+data.key;
     if(this.receipts.has(key))return null;
     if(this.items.has(key))return this.items.get(key);

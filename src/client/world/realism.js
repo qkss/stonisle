@@ -31,7 +31,7 @@
   const GLASS_TILE = 17; // 有框玻璃（50）：High 档框是拉丝铝型材——core.js 画成立体的铝条，这里给铝条上材质（偏冷银灰、细拉丝、窄而亮的高光、映天光），框里画的两道反光去掉，换成真的玻璃面（glassPane）
   const ROCK = [3, 9, 10, 11, 12, 13, 14, 51, 52, 55, 56, 57, 58, 80, 81, 82, 83, 84, 85, 86, 90, 91, 92, 154, 155, 156, 157, 158]; // 石头、砖、矿、水泥一类：有点微光
   // Dry masonry/rough stone: keep crystals, metal, polished stone and marble distinct.
-  const ROUGH_STONE = [3, 9, 10, 51, 55, 81, 90, 91, 92, 154, 157, 158];
+  const ROUGH_STONE = [3, 9, 10, 11, 51, 55, 81, 90, 91, 92, 154, 157, 158];
   function surfaces(atlas, TS, tiles, capabilities) {
     // CanvasTexture is resized by Three.js, but DataTexture is not. Keep whole
     // atlas tiles within the GPU limit before deriving normals/height/specular.
@@ -68,10 +68,11 @@
       if (t === GLASS_TILE) { // 玻璃框（铝型材）：外侧朝外倾、内侧朝玻璃倾，受光时有明暗过渡
         const d = [tx + .5, TS - tx - .5, y + .5, TS - y - .5], e = Math.min(...d), side = d.indexOf(e), f = e / fw, c = f < .22 ? -.65 : f > .78 ? .45 : 0; // 铝型材：中间平，两边窄窄一道倒角
         nx = side === 0 ? c : side === 1 ? -c : 0; ny = side === 2 ? c : side === 3 ? -c : 0; // c<0 在外侧：法线背离玻璃；c>0 在内侧：朝向玻璃
-      } else { nx = -(at(1, 0) - at(-1, 0)) * k * (isRough ? .4 : isRock ? 1.6 : 1); ny = -(at(0, 1) - at(0, -1)) * k * (isRough ? .4 : isRock ? 1.6 : 1); }
+      } else { nx = 0; ny = 0; } // Original block surface, without luminance-derived dents.
+
       const len = Math.hypot(nx, ny, 1);
       nrm[i] = (nx / len * .5 + .5) * 255; nrm[i + 1] = (-ny / len * .5 + .5) * 255; nrm[i + 2] = (1 / len * .5 + .5) * 255; nrm[i + 3] = hgt[x + y * W] * 255; // a：高度（视差用）
-      const s = t === GLASS_TILE ? .95 * 255 : (isRough ? .05 : isRock ? .32 : .07) * (.45 + .55 * lum[x + y * W]) * 255; spec[i] = spec[i + 1] = spec[i + 2] = s; spec[i + 3] = isRock ? 255 : 0; // a：要不要做视差（石头类）
+      const s = t === GLASS_TILE ? .95 * 255 : (isRough ? .02 : isRock ? .08 : .07) * (.45 + .55 * lum[x + y * W]) * 255; spec[i] = spec[i + 1] = spec[i + 2] = s; spec[i + 3] = isRock ? 255 : 0; // a：要不要做视差（石头类）
     }
     // WebGL 1 cannot mipmap an NPOT atlas; WebGL 2 can.
     const mipmaps = !!capabilities.isWebGL2 || ((W & (W - 1)) === 0 && (H & (H - 1)) === 0);
@@ -80,61 +81,39 @@
   }
   function blockMaterial(tex, atlasTiles) {
     const m = new THREE.MeshPhongMaterial({ map: tex, vertexColors: true, alphaTest: .5, specular: 0x5a5852, shininess: 22, normalScale: new THREE.Vector2(.9, .9) });
-    const TL = atlasTiles.toFixed(1), swap = name => THREE.ShaderChunk[name].replaceAll('vUv', 'POM_UV');
+    const TL = atlasTiles.toFixed(1);
     m.onBeforeCompile = shader => {
-      // 石头类方块做视差：沿视线往贴图里"走"，找到高度图挡住视线的位置再取颜色——斜着看时石头真的挡住后面的缝，缝里更暗，
-      // 不再像一张贴在平面上的立体照片（方块的外轮廓还是平的）。
-      // map_fragment 保留成 include（岩浆的挂钩要在它后面接着插代码），用 #define 让它读视差后的坐标。玻璃框：漆成暖白，框和玻璃交界有一道细缝阴影。
+      // Albedo is not a height map. Preserve the original UVs: inferred relief
+      // displaced and clamped atlas samples, stretching stone/ore/crystal details.
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <normalmap_pars_fragment>', THREE.ShaderChunk.normalmap_pars_fragment.replaceAll('vUv.st', `vec2(vUv.x * ${TL}, vUv.y)`) + `
-          #ifdef USE_NORMALMAP
-          float pomH(vec2 c, float tile) { c = clamp(c, .002, .998); return texture2D(normalMap, vec2((tile + c.x) / ${TL}, c.y)).a; }
-          #endif`)
         .replace('#include <map_fragment>', `
-          vec2 POM_UV = vUv; float pomAO = 1.0, pomAlu = 0.0;
+          float pomAlu = 0.0;
           float pomTile = floor(vUv.x * ${TL}); vec2 pomTu = vec2(vUv.x * ${TL} - pomTile, vUv.y);
-          #if defined(USE_NORMALMAP) && defined(USE_SPECULARMAP)
-          float pomDepth = texture2D(specularMap, vUv).a * .08;
-          if (pomDepth > .001 && dot(vViewPosition, vViewPosition) < 784.0) { // 只在 28 格以内做：远处看不出视差，省下每个像素的 8 次采样
-            vec3 N = normalize(vNormal), q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-            vec2 s0 = dFdx(vec2(vUv.x * ${TL}, vUv.y)), s1 = dFdy(vec2(vUv.x * ${TL}, vUv.y));
-            vec3 q1p = cross(q1, N), q0p = cross(N, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y;
-            float sc = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); T *= sc; B *= sc;
-            vec3 V = normalize(vViewPosition), vt = vec3(dot(V, T), dot(V, B), dot(V, N));
-            vec2 stp = vt.xy / max(vt.z, .3) * pomDepth / 8.0, c = pomTu; float found = 0.0;
-            for (int i = 0; i < 8; i++) { // 每一层都采样（不提前跳出），求导数的地方保持一致
-              vec2 cc = pomTu - stp * float(i); float hit = (1.0 - found) * step(1.0 - pomH(cc, pomTile), float(i) / 8.0);
-              c = mix(c, cc, hit); found = max(found, hit);
-            }
-            c = mix(pomTu - stp * 8.0, c, found); c = clamp(c, .002, .998);
-            POM_UV = vec2((pomTile + c.x) / ${TL}, c.y); pomAO = mix(.5, 1.0, pomH(c, pomTile));
-          }
-          #endif
-          #define vUv POM_UV
           #include <map_fragment>
-          #undef vUv
-          diffuseColor.rgb *= pomAO;
           if (abs(pomTile - ${GLASS_TILE}.0) < .5) { float e = min(min(pomTu.x, pomTu.y), min(1.0 - pomTu.x, 1.0 - pomTu.y)); if (e > .07) discard;
             float across = (min(pomTu.x, 1.0 - pomTu.x) < min(pomTu.y, 1.0 - pomTu.y)) ? pomTu.x : pomTu.y, along = across == pomTu.x ? pomTu.y : pomTu.x;
             float brush = fract(sin(floor(across * 900.0) * 12.9898 + floor(along * 6.0) * 78.233) * 43758.5453);
             diffuseColor.rgb = vec3(.58, .61, .64) * (.9 + .16 * brush) * (e > .054 ? .3 : 1.0); pomAlu = e > .054 ? 0.0 : 1.0; }`)
-        .replace('#include <specularmap_fragment>', swap('specularmap_fragment'))
-        .replace('#include <normal_fragment_maps>', swap('normal_fragment_maps'))
         .replace('#include <lights_phong_fragment>', `#include <lights_phong_fragment>
-          if (pomAlu > .5) { material.diffuseColor *= .55; material.specularShininess = 140.0; material.specularColor = vec3(1.0); } // 金属：漫反射弱、反射强`)
+          if (pomAlu > .5) { material.diffuseColor *= .55; material.specularShininess = 70.0; material.specularColor = vec3(.18); } // 金属：漫反射弱、反射强`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          // Compress illumination, not albedo: coal inclusions must stay dark
+          // when two torches overlap. Unlit and moderate surfaces are unchanged.
+          vec3 blockIrradiance = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.001));
+          blockIrradiance = min(blockIrradiance, vec3(1.0)) + .4 * (1.0 - exp(-max(blockIrradiance - 1.0, 0.0) / .4));
+          reflectedLight.directDiffuse = diffuseColor.rgb * blockIrradiance;
           if (pomAlu > .5) { // 金属的光泽主要来自"映着的东西"：按反射方向从一个假的天空里取色——朝上映亮的天、朝下映暗的地，地平线一道亮带；再加太阳的一个尖锐亮点（泛光会把它晕开）
             vec3 Vd = normalize(vViewPosition), R = reflect(-Vd, normal), up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
             float ry = dot(R, up), lit = clamp(dot(ambientLightColor, vec3(.33)) * 1.6, 0.0, 1.0);
             vec3 env = mix(vec3(.16, .15, .14), vec3(.74, .82, .92), smoothstep(-.25, .55, ry)) + vec3(.5, .52, .55) * exp(-abs(ry) * 7.0);
             float fres = .55 + .45 * pow(1.0 - abs(dot(normal, Vd)), 3.0);
-            reflectedLight.indirectSpecular += env * fres * (.25 + .75 * lit) * .85;
+            reflectedLight.indirectSpecular += env * fres * (.25 + .75 * lit) * .18;
             #if NUM_DIR_LIGHTS > 0
-            reflectedLight.directSpecular += directionalLights[0].color * pow(max(dot(R, directionalLights[0].direction), 0.0), 220.0) * 3.0;
+            reflectedLight.directSpecular += directionalLights[0].color * pow(max(dot(R, directionalLights[0].direction), 0.0), 220.0) * .12;
             #endif
           }`);
     };
-    m.customProgramCacheKey = () => 'realism-blocks-pom8';
+    m.customProgramCacheKey = () => 'realism-blocks-original-uv-v2';
     m.refresh = (atlas, TS, capabilities = {}) => { // 换材质包、重画贴图集之后重新算
       const old = [m.normalMap, m.specularMap], s = surfaces(atlas, TS, atlasTiles, capabilities); m.normalMap = s.normalMap; m.specularMap = s.specularMap; m.needsUpdate = true;
       for (const t of old) t?.dispose();
@@ -179,17 +158,21 @@
   }
   // 玻璃面：几乎透明，正对着看几乎看不见，斜着看越来越像镜子（反出天空的颜色）；太阳照到时有一块很亮很小的高光
   function glassPane() {
-    const m = new THREE.MeshPhongMaterial({ color: 0xe4f1f4, transparent: true, opacity: 1, depthWrite: false, specular: 0xffffff, shininess: 180 });
+    const m = new THREE.MeshPhongMaterial({ color: 0xe4f1f4, transparent: true, opacity: 1, depthWrite: false, specular: 0x30383f, shininess: 100 });
     m.onBeforeCompile = shader => {
       const OUT = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );'; // r128 没有 output_fragment 这个片段，直接替换这一行
       if (!shader.fragmentShader.includes(OUT)) console.warn('glassPane: shader hook missing');
       shader.fragmentShader = shader.fragmentShader.replace(OUT, `
         float fres = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 4.0);
         vec3 sky = vec3(.62, .74, .86) * (ambientLightColor + .2);
-        outgoingLight = mix(outgoingLight * .25, sky, fres * .7) + reflectedLight.directSpecular;
-        gl_FragColor = vec4(outgoingLight, clamp(.07 + fres * .6 + dot(reflectedLight.directSpecular, vec3(.33)), 0.0, 1.0));`);
+        // Bound glints independently of transparency: highlights must never turn
+        // an entire pane opaque white, even with overlapping point lights.
+        vec3 glint = .22 * (1.0 - exp(-max(reflectedLight.directSpecular, vec3(0.0)) / .22));
+        vec3 diffuseGlass = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        outgoingLight = mix(diffuseGlass * .16, min(sky, vec3(.85)), fres * .55) + glint;
+        gl_FragColor = vec4(outgoingLight, .055 + fres * .20);`);
     };
-    m.customProgramCacheKey = () => 'realism-glass';
+    m.customProgramCacheKey = () => 'realism-glass-bounded-glints-v2';
     m.visible = false;
     return m;
   }

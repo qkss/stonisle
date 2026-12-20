@@ -21,6 +21,7 @@
   const animalPreview = new URLSearchParams(location.search).get('preview') === 'animals';
   const waterPreview = new URLSearchParams(location.search).get('preview') === 'water';
   const materialPreview = animalPreview || waterPreview || new URLSearchParams(location.search).get('preview') === 'materials';
+  const beastReview=materialPreview&&new URLSearchParams(location.search).has('beastReview');
   if (materialPreview) save = { pack: 'natural', inv: {20:1,21:1,22:1,23:1,24:1,25:1,26:1,8:64,3:64}, slots: [25,26,20,21,22,23,24,8,3] };
   if(materialPreview&&window.Net?.guest)save={...save,...Net.guestSave(),pack:'natural'};
   const newMusicWorld=!save.pos&&!save.lastPlayed&&!materialPreview;
@@ -188,6 +189,7 @@
   Object.assign(recipeChinese,Object.fromEntries(Object.entries(CityCrafts.items).map(([id,s])=>[id,s.name])));
   for(const d of HerbFarming.defs)recipeChinese[d.seed]=d.seedName||d.name+'种子';
   for(const d of CerealCrops.list)recipeChinese[d.product]=d.name;
+  Object.values(Core.MINERALS).forEach(m=>{recipeChinese[m.id]=m.name;NAMES[m.id]=m.name;});
   Lang.setChinese(recipeChinese);
   const itemName = id => Lang.item(id); // English stays canonical for speech and gameplay.
   const displayName=id=>Lang.display(id);
@@ -240,7 +242,9 @@
     [289,1,{3:8}],[288,1,{267:4,4:1}],[290,2,{267:2,291:1}],[287,1,{3:2,11:2}]);
   const DAY = 600;                                             // 一昼夜的秒数（白天占 65%）
   let time = save.time == null ? 60 : save.time;
+  let gameMode = materialPreview ? 'survival' : Survival.mode(save); // 测试页面保持生存模式，方便看怪物攻击
   if(materialPreview&&new URLSearchParams(location.search).get('night')==='1')time=DAY*.82;
+  blockDamage.syncTime(time,DAY);
   // 挖掘耗时由 mining-rules.js 按工具与方块材质统一计算。
   const FLESH = { '野兔': 268, '雪兔': 268, '鹿': 269, '驯鹿': 269, '羚羊': 270, '沙狐': 271, '鬃猪': 272 }, MEATS = { 30: 4, 268: 3, 269: 5, 270: 5, 271: 3, 272: 5, 273: 8, 274: 6, 275: 10, 276: 10, 277: 6, 278: 10, 279: 5 }; // 兔肉 鹿肉 羚羊肉 狐肉 猪肉，273–279 是烤熟的（回血翻倍；生鱼回 2、烤鱼回 5）；MEATS：右键吃回多少点
   const DMG = { [PICK]: 2, [AXE]: 4, [SHOVEL]: 2, [SWORD]: 5, [PICK2]: 3, [SWORD2]: 10, 27: 6, 19: 2, 28: 4, 29: 12, 17: 2, 153: 3 }; // 17 木斧 153 木剑（木镐、木铲和空手一样是 1） // 19 钻镐 28 岩心镐 29 黑曜剑 // 27 长矛 // 空手及其他物品 1 点
@@ -248,7 +252,7 @@
   // ---- 玩家 ----
   const W = 0.3, PH = 1.8, EYE = 1.62;
   const p = { x: 8.5, y: 0, z: 8.5 }, v = { x: 0, y: 0, z: 0 };
-  let yaw = 0, pitch = -0.2, onGround = false;
+  let yaw = 0, pitch = -0.2, onGround = false, climbing = false;
   if (save.pos) [p.x, p.y, p.z, yaw, pitch] = save.pos;
   else { Object.assign(p, spawnPos()); if (!materialPreview && !window.Net?.guest) window.StarterShelter?.build(world, p); } // 新世界：出生点附近山坡上盖一座鲜花玻璃小屋（新手庇护所）
   function spawnPos() { // 出生点：从原点向 +x 找第一块陆地
@@ -262,7 +266,7 @@
     clearTimeout(saveTimer); saveTimer = 0;
     if(window.Net?.guest)return Net.savePlayer();
     if (materialPreview || !hasStarted) return true; // 访客不写世界存档
-    try { saveLibrary.save(selectedSave, { edits: world.edits, exploration, herbState, furnaces: furnaceState, railgunLoads,railgunStores,transitState, castleResidents:castleResidentState(),castleGuards:guardState, home:window.Home?.state||save.home, torches: placedTorches.records, water: waterFlow.cells, lava: lavaFlow.cells, mining: blockDamage.records, pos: [p.x, p.y, p.z, yaw, pitch], sel, hotbarActive, itemSkin, view: R, hq, ultra, pack, inv, slots, time, hp, hunger:hunger.toJSON(), cityEffects:cityEffects.toJSON(), equip }); return true; }
+    try { saveLibrary.save(selectedSave, { edits: world.edits, exploration, herbState, furnaces: furnaceState, railgunLoads,railgunStores,transitState, castleResidents:castleResidentState(),castleGuards:guardState, home:window.Home?.state||save.home, torches: placedTorches.records, water: waterFlow.cells, lava: lavaFlow.cells, mining: blockDamage.records, pos: [p.x, p.y, p.z, yaw, pitch], sel, hotbarActive, itemSkin, view: R, hq, ultra, pack, inv, slots, time, mode: gameMode, hp, hunger:hunger.toJSON(), cityEffects:cityEffects.toJSON(), equip }); return true; }
     catch (e) { console.warn('存档失败', e); return false; }
   }
   const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 400); };
@@ -511,7 +515,7 @@
     const custom = localStorage.getItem(PACK);
     if (pack === 'custom' && !custom) pack = 'auto';
     $('pack').value = pack; $('pack').querySelector('[value=custom]').disabled = !custom;
-    const done = () => { window.ChestArt?.derive(atlas.getContext('2d'), TS); window.FruitSkin?.draw(atlas.getContext('2d'), TS); tex.needsUpdate = true; refreshSurfaces(); foliage.setPack(pack==='natural'); placedTorches.refresh(); for (const k in icons) delete icons[k]; heldId = -1; renderBar(); window.refreshArtReview?.(); schedule(); };
+    const done = () => { window.ChestArt?.derive(atlas.getContext('2d'), TS); window.FruitSkin?.draw(atlas.getContext('2d'), TS); tex.needsUpdate = true; refreshSurfaces(); refreshMobs(); foliage.setPack(pack==='natural'); placedTorches.refresh(); for (const k in icons) delete icons[k]; heldId = -1; renderBar(); window.refreshArtReview?.(); schedule(); };
     if (pack === 'custom' || pack === 'natural') {
       const img = new Image();
       const natural = pack === 'natural';
@@ -603,7 +607,7 @@
   AmethystMaterial.decorate(blocksUltra,ATLAS_TILES);
   LavaMaterial.decorate(blocksUltra,ATLAS_TILES); // High 档方块里的岩浆照样流动
   const torchWorld=new THREE.Vector3(),torchDirection=new THREE.Vector3();
-  const TORCH_PROBE=[[.3,0,0],[-.3,0,0],[0,.3,0],[0,-.3,0],[0,0,.3],[0,0,-.3]]; // 0.3 格：眼睛在一格宽、两格高的洞里也满足，所以最差退到眼睛就一定停得住
+  const TORCH_PROBE=[[.45,0,0],[-.45,0,0],[0,.3,0],[0,-.3,0],[0,0,.45],[0,0,-.45]]; // 0.3 格：眼睛在一格宽、两格高的洞里也满足，所以最差退到眼睛就一定停得住
   const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5 }); // 让镂空树叶投出镂空的影子
   const ambient = new THREE.AmbientLight(0xdfe8ff, 0.85); scene.add(ambient);
   const light = new THREE.DirectionalLight(0xfff2d8, 0.5);
@@ -631,6 +635,8 @@
     sunDir.set(Math.cos(sunA) * 0.8, s, 0.45).normalize();
     tint.setRGB(0.2 + 0.8 * dayK + 0.12 * dusk * dayK, 0.26 + 0.74 * dayK, 0.45 + 0.55 * dayK - 0.2 * dusk * dayK);
     skyTint.setRGB(0.05 + 0.95 * dayK + 0.2 * dusk, 0.07 + 0.93 * dayK - 0.05 * dusk, 0.14 + 0.86 * dayK - 0.3 * dusk * dayK);
+    const ancientRegion=Core.AncientForests.at(p.x,p.z),canopy=ancientRegion&&p.y<Core.heightAt(p.x,p.z)+22?Math.min(1,ancientRegion.depth*5):0;
+    if(ancientRegion?.kind==='dark'){tint.multiplyScalar(1-.28*canopy);skyTint.lerp(new THREE.Color(.24,.32,.29),canopy*.4);}
     MATS[0][0].color.copy(tint); MATS[0][1].color.copy(tint);foliage.basic.color.copy(tint);foliage.grassBasic.color.copy(tint);
     ambient.color.set(0xdfe8ff).multiply(tint); light.intensity = 0.5 * dayK;
     handAmb.color.copy(tint); handLight.intensity = 0.6 * dayK;
@@ -808,6 +814,7 @@
     if(QuantumRailgunCore.isBlock(world.get(x,y,z))&&world.get(x,y,z)!==id){setBlocks([[x,y,z,id]]);return;}
     window.QuantumRailgun?.removed(x,y,z,id);
     blockDamage.clear(x,y,z);
+    const chestChanged=Core.isChest(id)||Core.isChest(world.get(x,y,z));
     const lamp = id === Core.LAMP || world.get(x, y, z) === Core.LAMP;   // 放下或挖掉灯：光照范围会跨到相邻区块
     if(world.get(x,y,z)===289&&id!==289)window.Furnace?.removed(x,y,z);
     world.set(x, y, z, id); saveSoon(); if (window.Net) Net.block(x, y, z, id);
@@ -821,13 +828,14 @@
     touch(cx, cz);
     if (lx === 0) touch(cx - 1, cz); if (lx === 15) touch(cx + 1, cz);
     if (lz === 0) touch(cx, cz - 1); if (lz === 15) touch(cx, cz + 1);
+    if(chestChanged){const chunks=new Set();for(const dx of [-2,0,2])for(const dz of [-2,0,2])chunks.add(((x+dx)>>4)+','+((z+dz)>>4));for(const k of chunks){const [a,b]=k.split(',').map(Number);if(a!==cx||b!==cz)touch(a,b);}}
     if (lamp) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) if (dx || dz) touch(cx + dx, cz + dz);
   }
 
   function setBlocks(list) { // 一次改很多格（爆炸，blast.js）：全部改完再重建，每个区块只建一次
     list=QuantumRailgunCore.expandEdits((x,y,z)=>world.get(x,y,z),list);
     const dirty=new Set();
-    for(const [x,y,z,id] of list){window.QuantumRailgun?.removed(x,y,z,id);if(world.get(x,y,z)===289&&id!==289)window.Furnace?.removed(x,y,z);blockDamage.clear(x,y,z);world.set(x,y,z,id);if(window.Net)Net.block(x,y,z,id);waterFlow.edited(x,y,z);lavaFlow.edited(x,y,z);for(const dx of [-1,0,1])for(const dz of [-1,0,1])dirty.add(((x+dx)>>4)+','+((z+dz)>>4));}
+    for(const [x,y,z,id] of list){const chestChanged=Core.isChest(id)||Core.isChest(world.get(x,y,z));window.QuantumRailgun?.removed(x,y,z,id);if(world.get(x,y,z)===289&&id!==289)window.Furnace?.removed(x,y,z);blockDamage.clear(x,y,z);world.set(x,y,z,id);if(window.Net)Net.block(x,y,z,id);waterFlow.edited(x,y,z);lavaFlow.edited(x,y,z);for(const dx of chestChanged?[-2,-1,0,1,2]:[-1,0,1])for(const dz of chestChanged?[-2,-1,0,1,2]:[-1,0,1])dirty.add(((x+dx)>>4)+','+((z+dz)>>4));}
     for(const k of dirty)if(meshes.has(k)){const [a,b]=k.split(',').map(Number);build(a,b);}
     saveSoon();
   }
@@ -907,7 +915,8 @@
     const food=Survival.food[id];if(!food||!(inv[id]>0)||dead||hp>=MAXHP&&hunger.value>=100)return false;
     inv[id]--;hunger.eat(food[0]);hp=Math.min(MAXHP,hp+food[1]);swing=.3;renderHP();renderBar();saveSoon();return true;
   }
-  const creative = () => !!(window.Creative && Creative.on); // 创造模式：不掉血、放置不消耗、一下挖掉（creative.js）
+  const ancientReview=materialPreview&&new URLSearchParams(location.search).has('ancientReview')||materialPreview&&new URLSearchParams(location.search).has('beastReview');
+  const creative = () => ancientReview || !!(window.Creative && Creative.on); // 创造模式：不掉血、放置不消耗、一下挖掉（creative.js）
   // —— 死亡 ——血量归零：人倒下不能动，画面变暗，逐字打出 “You are dead.”；打完后按任意键、点一下或碰一下屏幕，在床边或出生点醒来。背包保留。
   let dead = false, deadReady = false, deadTimer = 0;
   const deadBox = document.body.appendChild(document.createElement('div'));
@@ -934,8 +943,13 @@
   }
   addEventListener('keydown', e => { if (dead) { e.stopImmediatePropagation(); e.preventDefault(); wake(); } }, true);
   for (const ev of ['mousedown', 'touchstart']) addEventListener(ev, e => { if (dead) { e.stopImmediatePropagation(); wake(); } }, true);
-  function hurt(d,ignoreArmor=false) {
+  function hurt(d,ignoreArmor=false,source='') {
     if (creative() || dead) return;
+    if(!(d>0))return;
+    if(source==='bite'){
+      CombatAudio.bite();const edge=$('biteEdges');edge.getAnimations().forEach(a=>a.cancel());
+      edge.animate([{opacity:0},{opacity:.8,offset:.12},{opacity:.25,offset:.4},{opacity:.55,offset:.58},{opacity:0}],{duration:480,easing:'ease-out'});
+    }
     window.CityControl?.damaged();
     hp -= d * (ignoreArmor?1:(1 - armor() * 0.04)*cityEffects.factor('guard'));
     $('hurt').style.opacity = 0.6; setTimeout(() => { $('hurt').style.opacity = 0; }, 120);
@@ -944,6 +958,7 @@
   }
   const ladderMotion=new LadderMotion.Controller();
   function step(dt) {
+    if(beastReview){v.x=v.y=v.z=0;fallFrom=p.y;return;} // Fixed specimen camera: no gravity, edge turning or per-frame teleports.
     yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 1.8 * dt;
     pitch = Math.max(-1.55, Math.min(1.55, pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.4 * dt));
     if (!document.pointerLockElement && !mobileControls.mobile && (edgeX || edgeY)) { yaw -= edgeX * 2.4 * dt; pitch = Math.max(-1.55, Math.min(1.55, pitch - edgeY * 1.6 * dt)); } // 鼠标没锁住：光标在边缘时继续转
@@ -955,7 +970,7 @@
       sin = Math.sin(yaw), cos = Math.cos(yaw);
     v.x = (-sin * f + cos * s) * sp; v.z = (-cos * f - sin * s) * sp;
     v.x += pushX; v.z += pushZ; { const k = Math.exp(-4 * dt); pushX *= k; pushZ *= k; } // 被风隼、风暴鹏撞退
-    const climb=ladderMotion.update(dt,(x,y,z)=>world.get(x,y,z),p,f,pressed('Space'));
+    const climb=ladderMotion.update(dt,(x,y,z)=>world.get(x,y,z),p,f,pressed('Space'));climbing=!!climb&&!climb.jump;
     if(ladderMotion.cooldown>0){v.x=ladderMotion.kickX;v.z=ladderMotion.kickZ;}
     if(climb){v.y=climb.vy;fallFrom=p.y;if(!climb.jump&&f<0){v.x=cos*s*sp;v.z=-sin*s*sp;}if(climb.jump){v.x=climb.vx;v.z=climb.vz;}}
     else if (wet) { v.y = pressed('Space') ? 3 : Math.max(v.y - 8 * dt, -2.5); }
@@ -994,6 +1009,15 @@
   // ---- 挖（累计已完成工作量，换工具只改变后续速度）/ 放 ----
   let held = false, digKey = '', digProgress = 0;
   const miningFX = new MiningFX(scene);
+  function setWorldTime(value){
+    if(!Number.isFinite(value))return;
+    time=value;
+    if(blockDamage.syncTime(time,DAY)){
+      digKey='';digProgress=0;miningFX.reset();
+      miningFX.syncDamage(blockDamage.records,()=>false);
+      $('prog').style.width='0px';saveSoon();
+    }
+  }
   let attackCooldown=0,hitNoticeTime=0;
   const hitNotice=document.createElement('div');
   hitNotice.style.cssText='position:fixed;left:50%;top:calc(50% + 30px);transform:translateX(-50%);color:#fff2cb;background:#382b24cc;padding:4px 10px;border-radius:6px;pointer-events:none;display:none;font:13px system-ui';
@@ -1044,18 +1068,20 @@
       const id = world.get(h.x, h.y, h.z);
       digProgress = creative() ? 1 : blockDamage.dig(h,id,selectedItem(),dt*cityEffects.factor('mining')); prog = digProgress; if (creative()) held = false; // 创造模式点一下挖一块 saveSoon();
       miningFX.damage(h,id,prog,dt);
-      if (prog >= 1) { if(window.Automation?.mine?.(h))return;miningFX.break(h,id); setBlock(h.x, h.y, h.z, AIR); const got = TransitCore.relay(id)?600:QuantumRailgunCore.isBlock(id)?QuantumRailgunCore.canonical(QuantumRailgunCore.primaryId(id)): window.Farm ? Farm.dug(h, id) : undefined; if (got === undefined) give(window.Home ? Home.dug(h, id) : id); else if (got) give(got); digKey = ''; prog = 0; }
+      if (prog >= 1) { if(window.Furnace?.mine?.(h)||window.Home?.mineChest?.(h)){digKey='';prog=0;return;}if(window.Automation?.mine?.(h))return;miningFX.break(h,id); setBlock(h.x, h.y, h.z, AIR); const got = TransitCore.relay(id)?600:QuantumRailgunCore.isBlock(id)?QuantumRailgunCore.canonical(QuantumRailgunCore.primaryId(id)): window.Farm ? Farm.dug(h, id) : undefined; if (got === undefined) give(Core.MINERALS[id]?Core.mineralDrop(id):(window.Home ? Home.dug(h, id) : id)); else if (got) give(got); digKey = ''; prog = 0; }
     } else miningFX.reset();
     $('prog').style.width = prog * 40 + 'px';
   }
   const throwableTool=id=>(id>=16&&id<=29&&id!==TORCH)||id===153||!!(window.Ranged&&Ranged.WEAPONS[id]);
-  function place() {
+  function place({screenTap=false}={}) {
     if(window.Home?.sleeping)return;
     if(window.Automation?.use()||window.Transit?.use())return;
     if(window.QuantumRailgun?.interact()||window.CityControl?.interact())return;
     const id = selectedItem();
     const furnaceHit=aim();if(furnaceHit&&world.get(furnaceHit.x,furnaceHit.y,furnaceHit.z)===289&&window.Furnace){Furnace.open(furnaceHit);return;}
-    if(hotbarActive&&throwableTool(id)){throwHeld();return;}
+    if(window.Home?.interact(furnaceHit)){swing=.3;renderHP();renderBar();saveSoon();return;}
+    // Screen taps use the target; dropping tools requires the dedicated Drop button.
+    if(hotbarActive&&throwableTool(id)){if(!screenTap)throwHeld();return;}
     const h = aim();
     if (window.Farm && Farm.use(h, id)) { swing = 0.3; renderBar(); return saveSoon(); }
     if (window.Blast && Blast.use(h, id)) { swing = 0.3; renderBar(); return saveSoon(); }                // 手雷、熔炉：见 blast.js              // 种子、肥料、水桶、新植物：见 farm.js
@@ -1082,7 +1108,7 @@
     g.putImageData(im, 0, 0);
   }
   const itemMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: new THREE.CanvasTexture(grainCv) }); itemMat.map.wrapS = itemMat.map.wrapT = THREE.RepeatWrapping;
-  const mobMaterial = () => { const m = ultra ? Realism.furMaterial() : Realism.lambert(itemMat.clone(), { fur: .9 }); m.userData.skyExposure = WorldLighting.object(m); return m; }; // High 档换成毛发材质（realism.js），其余档是原来的颗粒材质加边缘光
+  const mobMaterial = (type) => { if(type?.ancient&&AncientBeastModels.enabled(ultra,pack)){const m=new THREE.MeshLambertMaterial({vertexColors:true});m.userData.skyExposure=WorldLighting.object(m);return m;} const m = ultra ? Realism.furMaterial() : Realism.lambert(itemMat.clone(), { fur: .9 }); m.userData.skyExposure = WorldLighting.object(m); return m; }; // High 档换成毛发材质（realism.js），其余档是原来的颗粒材质加边缘光
   const RIM = [-1, -.836, -.72, 0, .72, .836, 1]; // 圆角盒子每条边上的格线：.72 以内是平面，外面两条按圆弧 22.5°/45° 的位置排（.72 + .28·tanθ）。每个盒子 294 个顶点
   function boxes(list, round = false) { // [宽,高,长, x,y,z, 颜色]… 合并成一个几何体（一次绘制），头朝 +z；round：High 档的圆角版本
     const pos = [], nor = [], uv = [], col = [], idx = [], c = new THREE.Color();
@@ -1261,10 +1287,20 @@
   const seen = m => !m.type.stealth || Math.hypot(m.x - p.x, m.z - p.z) < (selectedItem() === TORCH ? 14 : m.type.stealth); // 雪爪：8 格内才看得见，举着火把 14 格
   let slowUntil = 0; // 游戏时钟的这个时刻之前，玩家移动减半（被霜灵碰到）
   const covered = (x, y, z) => { for (let k = 1; k <= 6; k++) if (solid(world.get(Math.floor(x), Math.floor(y) + k, Math.floor(z)))) return true; return false; }; // 头顶 6 格内有实心方块
+  Object.assign(FOES, AncientBeasts.create(boxes,both));
+  function attachMobVisual(type,mesh,mat){
+    AncientBeastModels.dispose(mesh);mesh.clear();delete mesh.userData.ancientRig;
+    if(type.modelKey&&AncientBeastModels.enabled(ultra,pack)){
+      const model=AncientBeastModels.build(THREE,type.modelKey,mat);mesh.add(model);mesh.userData.ancientRig=model.userData.ancientRig;return [];
+    }
+    mesh.add(new THREE.Mesh(shapeFor(type.geo),mat));
+    return (type.legs||[]).map(([x,y,z])=>{const l=new THREE.Mesh(shapeFor(type.legGeo),mat);l.position.set(x,y,z);mesh.add(l);return l;});
+  }
+  // 远古兽的脚各自踩在自己脚下的地面上（爬台阶、上坡）：给骨架一个"模型坐标 → 地面高度"的查询。
+  function groundRig(m){const r=m.mesh.userData.ancientRig;if(!r||r.ground)return;r.ground=(x,z)=>{const k=m.type.scale||1,c=Math.cos(m.a),s=Math.sin(m.a),wx=Math.floor(m.x+(x*c+z*s)*k),wz=Math.floor(m.z+(-x*s+z*c)*k);for(let y=Math.floor(m.y+3);y>=Math.floor(m.y-3);y--)if(solid(world.get(wx,y,wz)))return (y+1-m.y)/k;return -3/k;};}
   function spawnAt(type, x, y, z) { // 飞的、游的不落在地面上，位置自己指定（建网格的做法和 spawnMob 相同）
-    const mesh = new THREE.Group(), mobMat = mobMaterial();
-    mesh.scale.setScalar(type.scale || 1); mesh.add(new THREE.Mesh(shapeFor(type.geo), mobMat));
-    const legs = (type.legs || []).map(([lx, ly, lz]) => { const l = new THREE.Mesh(shapeFor(type.legGeo), mobMat); l.position.set(lx, ly, lz); mesh.add(l); return l; });
+    const mesh = new THREE.Group(), mobMat = mobMaterial(type);
+    mesh.scale.setScalar(type.scale || 1); const legs=attachMobVisual(type,mesh,mobMat);
     mesh.updateMatrixWorld(true);
     const extent = new THREE.Box3().setFromObject(mesh);
     const mob = { type, mesh, mobMat, bounds: { min: extent.min.toArray(), max: extent.max.toArray() }, x, y, z, vy: 0, a: Math.random() * 6.283, t: 0, walk: false, flee: 0, hp: type.hp, kx: 0, kz: 0, ground: false, sq: 0, legs, ph: Math.random() * 6, bite: 0, goal: [x, y, z] };
@@ -1272,12 +1308,13 @@
     return mob;
   }
   function spawnDrifter() { // 每次只试一种，按玩家所在的环境
+    if(window.Net?.guest)return;
     const count = t => mobs.filter(m => m.type === t).length, ang = Math.random() * 6.283, d = 8 + Math.random() * 12;
     const x = Math.floor(p.x + Math.sin(ang) * d), z = Math.floor(p.z + Math.cos(ang) * d), h = Core.heightAt(x, z), biome = Core.biomeAt(x, z);
     if (p.y < Core.heightAt(Math.floor(p.x), Math.floor(p.z)) - 3 && covered(p.x, p.y + 1, p.z)) { // 洞蝠：玩家在洞里时，在附近有遮挡的空处出现，最多 3 只
       for (let i = 0; i < 12 && count(FOES.bat) < 3; i++) {
         const bx = p.x + (Math.random() - 0.5) * 16, by = p.y + 1 + Math.random() * 2, bz = p.z + (Math.random() - 0.5) * 16;
-        if (Math.hypot(bx - p.x, bz - p.z) > 5 && world.get(Math.floor(bx), Math.floor(by), Math.floor(bz)) === AIR && covered(bx, by, bz)) spawnAt(FOES.bat, bx, by, bz);
+        if (Math.hypot(bx - p.x, bz - p.z) > 5 && AirCombat.batSpawnAllowed(bx,by,bz,{world,heightAt:Core.heightAt,solid,see:Core.see,isBed:Core.isBed,torches:placedTorches.records,fires:window.Farm?.activeFireSources?.()||[],players:[{x:camera.position.x,y:camera.position.y-EYE,z:camera.position.z,held:selectedItem()},...(window.Net?.others?.()||[])]})) spawnAt(FOES.bat, bx, by, bz);
       }
       if (p.y <= 12 && !count(FOES.sentinel)) for (let i = 0; i < 20; i++) { // 黑曜卫士：很深的洞里，离玩家 7 格外的一块能站的地面，最多 1 个
         const bx = Math.floor(p.x + (Math.random() - 0.5) * 24), bz = Math.floor(p.z + (Math.random() - 0.5) * 24), by = Math.floor(p.y + (Math.random() - 0.5) * 6), g = k => world.get(bx, by + k, bz);
@@ -1308,18 +1345,23 @@
   function drift(m, dt, q, bite) { // 会飞和会游的：没有重力，朝一个目标点靠拢。飞的不进实心方块，游的不出水，霜灵什么都能穿
     const T = m.type, dd = Math.hypot(m.x - q.x, m.y - (q.y + 1), m.z - q.z), torch = q.held === TORCH;
     if (!T.day && dayK > 0.5) { m.hp = 0; return; }                                                   // 夜行的天亮消散
+    const retaliating=AirCombat.retaliating(m,q), deterred=AirCombat.deterred(m,q);
+    if(deterred){m.cy=0;if(!m.airDeterred){m.t=0;m.goal=[m.x,m.y,m.z];}}
+    m.airDeterred=deterred;
     const food = [MEAT, 32, 112, 115, 268, 269, 270, 271, 272].includes(q.held), inWater = world.get(Math.floor(q.x), Math.floor(q.y + 0.5), Math.floor(q.z)) === WATER;
-    let mean = !q.dn && !q.calm && !!T.hostile && !T.drift && dd < 14 && !(T.wantsFood && !food) && !(T.swim && !inWater); // 啄鸦只在你拿着食物时来；鱼只在你下水时追
-    const scared = (T.fearsLight && torch && dd < 6) || (q.dn && !!T.hostile && dd < 10); /* 对手倒下了：飞走 */                                                   // 洞蝠、霜灵怕火把
+    let mean = !deterred && !q.dn && !q.calm && !!T.hostile && (!q.gentle || retaliating) && !T.drift && dd < 14 && !(T.wantsFood && !food && !retaliating) && !(T.swim && !inWater); // 啄鸦只在你拿着食物时来；鱼只在你下水时追
+    const fireEscape=!retaliating?AirCombat.torchEscape(m,dt,placedTorches.records,(x,y,z)=>{const b=world.get(Math.floor(x),Math.floor(y),Math.floor(z));return b===AIR||Core.PASS.has(b);}):null;
+    const scared = !!fireEscape || (T.fearsLight && torch && !retaliating && dd < 6) || (q.dn && !!T.hostile && dd < 10); /* 对手倒下了：飞走 */                                                   // 洞蝠、霜灵怕火把
     const near = j => { const hx = m.x - q.x, hz = m.z - q.z, hd = Math.hypot(hx, hz) || 1, r = (T.reach || 1.3) - 0.15; return [q.x + hx / hd * r + (Math.random() - 0.5) * j * 0.4, q.y + 1 + (Math.random() - 0.5) * j, q.z + hz / hd * r + (Math.random() - 0.5) * j * 0.4]; }; // 扑向玩家时停在够得着的距离上，不钻进身体里
     let warn = false;
-    if (T.cycle && !q.dn && !q.calm && dd < 24 && !(T.swim && !inWater)) { // 盘旋 → 发亮预警 1 秒 → 俯冲 → 休息
+    if (T.cycle && !deterred && !q.dn && !q.calm && (!q.gentle || retaliating) && dd < 24 && !(T.swim && !inWater)) { // 盘旋 → 发亮预警 1 秒 → 俯冲 → 休息
       const [orbit, dive, rest, r, up] = T.cycle;
       m.cy = ((m.cy || 0) + dt) % (orbit + 1 + dive + rest);
-      if (T.wantsWeak && !q.low && m.cy > orbit - 0.2) m.cy = 0;                                       // 沙鹫：你的生命不到一半才下来，否则一直盘旋
+      if (T.wantsWeak && !retaliating && !q.low && m.cy > orbit - 0.2) m.cy = 0;                                       // 沙鹫：你的生命不到一半才下来，否则一直盘旋
       const c = m.cy; warn = c >= orbit && c < orbit + 1; mean = c >= orbit + 1 && c < orbit + 1 + dive;
       m.t = 1; m.goal = mean ? near(0) : c < orbit + 1 ? [q.x + Math.sin(m.ph * 0.07) * r, q.y + 1 + up, q.z + Math.cos(m.ph * 0.07) * r] : [m.x, m.y, m.z];
     }
+    if(fireEscape){mean=false;warn=false;m.cy=0;m.goal=fireEscape;m.t=.3;}
     m.warn = warn;
     if ((m.t -= dt) < 0) { // 隔一小会儿换一次目标点
       m.t = T.erratic ? 0.4 + Math.random() * 0.5 : 1 + Math.random() * 2;
@@ -1336,11 +1378,27 @@
     if (to) { if (sp > 1e-4 && (to[0] !== m.x || to[2] !== m.z)) m.a = Math.atan2(to[0] - m.x, to[2] - m.z); m.x = to[0]; m.y = to[1]; m.z = to[2]; }
     else m.t = 0;                                                                                     // 去不了：马上换个目标
     const drag = Math.exp(-6 * dt); m.kx *= drag; m.kz *= drag;
-    if (T.hostile && !q.dn && !q.calm && (mean || T.drift) && dd < (T.reach || 1.3) && (!q.id?.startsWith?.('castle-guard-')||!raycast((x,y,z)=>{const b=world.get(x,y,z);return Core.PASS.has(b)?0:b;},[m.x,m.y+T.h*.55,m.z],new THREE.Vector3(q.x-m.x,q.y+1-m.y-T.h*.55,q.z-m.z).normalize().toArray(),Math.hypot(q.x-m.x,q.y+1-m.y-T.h*.55,q.z-m.z)-.35)) && (m.bite -= dt) < 0) { m.bite = 1; m.lunge = 0.35; if (!T.drift) m.a = Math.atan2(q.x - m.x, q.z - m.z); bite(q, T.dmg, T.slows, T.push && [(q.x - m.x) / (dd || 1) * T.push, (q.z - m.z) / (dd || 1) * T.push]); } // 碰到才受伤；霜灵再加 3 秒减速
+    if (T.hostile && !q.dn && !q.calm && (mean || (T.drift && !q.gentle)) && dd < (T.reach || 1.3) && (!q.id?.startsWith?.('castle-guard-')||!raycast((x,y,z)=>{const b=world.get(x,y,z);return Core.PASS.has(b)?0:b;},[m.x,m.y+T.h*.55,m.z],new THREE.Vector3(q.x-m.x,q.y+1-m.y-T.h*.55,q.z-m.z).normalize().toArray(),Math.hypot(q.x-m.x,q.y+1-m.y-T.h*.55,q.z-m.z)-.35)) && (m.bite -= dt) < 0) { m.bite = 1; m.lunge = 0.35; if (!T.drift) m.a = Math.atan2(q.x - m.x, q.z - m.z); bite(q, T.dmg, T.slows, T.push && [(q.x - m.x) / (dd || 1) * T.push, (q.z - m.z) / (dd || 1) * T.push]); } // 碰到才受伤；霜灵再加 3 秒减速
     if (T.cave && !covered(m.x, m.y, m.z)) { if ((m.out = (m.out || 0) + dt) > 4) m.hp = 0; } else m.out = 0; // 洞蝠离开洞穴 4 秒就散
     m.sq -= dt; m.ph += dt * 10;
     m.mobMat.emissive.setRGB(Math.max(0,m.sq)/.24*.85,0,0); if (warn && m.sq <= 0) m.mobMat.emissive.setHex(0xaa8800); // 俯冲前发亮
     poseMob(m, m.y + Math.sin(m.ph) * (T.swim ? 0.02 : 0.06), T.drift ? 0 : lunge(m, dt)); m.mesh.rotation.z = T.fly ? Math.sin(m.ph * 1.7) * 0.25 : 0;
+  }
+  function spawnAncient(){
+    const region=Core.AncientForests.at(p.x,p.z);
+    if(!region||Math.abs(p.y-Core.heightAt(p.x,p.z))>12)return;
+    if(mobs.filter(m=>m.type.ancient&&Math.hypot(m.x-p.x,m.z-p.z)<100).length>=4)return;
+    for(let attempt=0;attempt<8;attempt++){
+      const a=Math.random()*Math.PI*2,d=20+Math.random()*14,x=Math.floor(p.x+Math.sin(a)*d),z=Math.floor(p.z+Math.cos(a)*d),s=Core.AncientForests.at(x,z);
+      if(!s||s.kind!==region.kind||Core.inVillage(x,z))continue;
+      const choices=Core.AncientForests.species(s).filter(k=>mobs.filter(m=>m.type===FOES[k]&&Math.hypot(m.x-x,m.z-z)<100).length<(k==='raptor'?2:1));
+      if(!choices.length)return;
+      const type=FOES[choices[Math.floor(Math.random()*choices.length)]],y=Core.heightAt(x,z)+1;
+      if(!solid(world.get(x,y-1,z)))continue;
+      const m=spawnAt(type,x+.5,y,z+.5);
+      if(MobPhysics.intersects(m,(a,b,c)=>world.get(a,b,c))){scene.remove(m.mesh);AncientBeastModels.dispose(m.mesh);m.mobMat.dispose();mobs.pop();continue;}
+      return;
+    }
   }
   function spawnFoe() { // 在玩家 14–28 格外挑一个位置，按那里的地形和现在的时间决定出什么
     const ang = Math.random() * 6.283, d = 14 + Math.random() * 14, x = Math.floor(p.x + Math.sin(ang) * d), z = Math.floor(p.z + Math.cos(ang) * d);
@@ -1363,7 +1421,7 @@
     const n = mobs.length; spawnMob(ok[Math.floor(Math.random() * ok.length)], { x, z });
     if (mobs.length > n) { mobs[n].t = 0; mobs[n].a = ang; }
   }
-  refreshMobs = () => { for (const mob of mobs) { const old = mob.mobMat; mob.mobMat = mobMaterial(); mob.mobMat.emissive.copy(old.emissive); mob.mesh.traverse(o => { if (o.material === old) { o.material = mob.mobMat; o.geometry = shapeFor(o.geometry); } }); old.dispose(); } };
+  refreshMobs = () => { for (const mob of mobs) { const old=mob.mobMat;mob.mobMat=mobMaterial(mob.type);mob.mobMat.emissive.copy(old.emissive);mob.legs=attachMobVisual(mob.type,mob.mesh,mob.mobMat);old.dispose(); } };
   const mobs = [], SAFE_R = 96; let spawnT = 0, homeAt = null; // SAFE_R：出生点周围多少格算新手区
   function spawnMob(force,point) {
     const ang = Math.random() * 6.283, d = 14 + Math.random() * Math.min(16, R * CH - 22);
@@ -1374,9 +1432,8 @@
     const panda = !force && top === 1 && mobs.filter(m => m.type === PANDA).length < 2 && bambooNear(x, y, z);
     const type = force || (panda ? PANDA : kinds[Math.random() < 0.6 ? 0 : 1]), mesh = new THREE.Group();
     mesh.scale.setScalar(type.scale || 1);
-    const mobMat=mobMaterial();
-    mesh.add(new THREE.Mesh(shapeFor(type.geo), mobMat));
-    const legs = (type.legs || []).map(([lx, ly, lz]) => { const l = new THREE.Mesh(shapeFor(type.legGeo), mobMat); l.position.set(lx, ly, lz); mesh.add(l); return l; });
+    const mobMat=mobMaterial(type);
+    const legs=attachMobVisual(type,mesh,mobMat);
     for (const c of mesh.children) c.castShadow = true;
     mesh.updateMatrixWorld(true);const extent=new THREE.Box3().setFromObject(mesh);
     const bounds={min:extent.min.toArray(),max:extent.max.toArray()};
@@ -1406,25 +1463,28 @@
   function mirrorMobs(dt) {
     for (let i = mobs.length - 1; i >= 0; i--) {
       const m = mobs[i], T = m.type;
-      if (m.hp <= 0 || !m.to) { scene.remove(m.mesh); m.mobMat.dispose(); mobs.splice(i, 1); continue; }
+      if (m.hp <= 0 || !m.to) { scene.remove(m.mesh); AncientBeastModels.dispose(m.mesh); m.mobMat.dispose(); mobs.splice(i, 1); continue; }
       const k = Math.min(1, dt * 12), moved = Math.hypot(m.to[0] - m.x, m.to[2] - m.z);
       m.x += (m.to[0] - m.x) * k; m.y += (m.to[1] - m.y) * k; m.z += (m.to[2] - m.z) * k; m.a = m.to[3];
       m.sq -= dt; m.ph += (T.fly || T.swim ? 10 : moved > 0.02 ? 8 : 0) * dt;
       m.mobMat.emissive.setRGB(Math.max(0,m.sq)/.24*.85,0,0); if (m.warn && m.sq <= 0) m.mobMat.emissive.setHex(0xaa8800); m.mesh.visible = seen(m);
       m.legs.forEach((l, j) => { l.rotation.x = moved > 0.02 ? Math.sin(m.ph + (j % 3 ? Math.PI : 0)) * 0.55 : 0; });
-      poseMob(m, m.y + (T.fly ? Math.sin(m.ph) * 0.06 : 0), lunge(m, dt)); m.mesh.rotation.z = T.fly ? Math.sin(m.ph * 1.7) * 0.25 : 0;
+      const mirrorAttack=m.lunge>0,mirrorLunge=lunge(m,dt);
+      if(m.mesh.userData.ancientRig)AncientBeastModels.animate(m.mesh.userData.ancientRig,dt,moved*k/Math.max(dt,.001)/(T.scale||1),mirrorAttack);
+      poseMob(m, m.y + (T.fly ? Math.sin(m.ph) * 0.06 : 0), m.mesh.userData.ancientRig?0:mirrorLunge); m.mesh.rotation.z = T.fly ? Math.sin(m.ph * 1.7) * 0.25 : 0;
     }
   }
   // 打中一只生物：扣血、击退；死了返回掉落物 { 物品 id: 数量 }（只返回一次）。主机自己打、访客报来的命中都走这里
-  function strike(m, dealt, dx, dz) {
+  function strike(m, dealt, dx, dz, attacker=p) {
+    if(dealt>0)AirCombat.provoke(m,attacker);
     const kb = m.type.kb == null ? 1 : m.type.kb;
-    m.hp -= dealt; m.flee = m.type.foe ? 0 : 4; if (m.type.charge) m.angry = 6; m.sq = 0.15; if (kb) { m.vy = 5; m.ground = false; } m.kx = dx * 6 * kb; m.kz = dz * 6 * kb;
+    m.hp -= dealt; m.flee = m.type.foe ? 0 : 4; if (m.type.charge || m.type.retaliates || (m.type.foe && attacker?.gentle)) m.angry = 12; m.sq = 0.15; if (kb) { m.vy = 5; m.ground = false; } m.kx = dx * 6 * kb; m.kz = dz * 6 * kb;
     if (m.hp > 0 || m.looted) return null;
     m.looted = true;
     const loot = { ...(m.type.drops || {}) }; if (m.type.meat) loot[FLESH[m.type.name] || MEAT] = m.type.meat; /* 什么动物掉什么肉；没列的掉普通生肉 */ if (m.type.hide) loot[HIDE] = m.type.hide;
     return loot;
   }
-  function mobHit(id, dealt, dx, dz) { const m = mobs.find(m => m.id === id && m.hp > 0); return m ? { loot: strike(m, dealt, dx, dz), sad: !!m.type.sad } : null; }
+  function mobHit(id, dealt, dx, dz, attackerId) { const m = mobs.find(m => m.id === id && m.hp > 0); return m ? { loot: strike(m, dealt, dx, dz, attackerId==null?null:{id:attackerId}), sad: !!m.type.sad } : null; }
   let lastHitAt = null; // 联机访客：自己最后打中的那只在哪里（主机把掉落发回来时，在这里落地）
   function takeLoot(loot, sad, at) { // 掉落先落在地上，走过去才捡得起来（drops.js）；没有位置可放就直接进背包
     at = at || (lastHitAt && performance.now() - lastHitAt.t < 4000 ? lastHitAt : null);
@@ -1433,27 +1493,41 @@
   }
   function tickMobs(dt) {
     if (window.Net && Net.guest) return mirrorMobs(dt);                       // 联机访客：生物由主机计算，这里只显示
-    p.held = selectedItem(); p.cloak = equip.includes(150) ? 2 : equip.includes(47) ? 1 : 0; p.low = hp < MAXHP / 2; p.dn = dead; p.calm = creative(); /* 创造模式：怪物不主动攻击你，照常闲逛 */                        // 怪物看的是“最近的那个玩家”，联机时可能是别人
+    p.helmet=equip[0];
+    p.held = selectedItem(); p.cloak = equip.includes(150) ? 2 : equip.includes(47) ? 1 : 0; p.low = hp < MAXHP / 2; p.dn = dead; p.calm = creative(); p.gentle = Survival.gentle(gameMode, time, DAY); /* 创造模式：怪物不主动攻击你，照常闲逛 */                        // 怪物看的是“最近的那个玩家”，联机时可能是别人
     const everyone = window.Net ? [p, ...Net.others()] : [p];
     const alive = everyone.filter(e => !e.dn), targets = alive.length ? alive : everyone; /* 倒下的玩家不算目标；全都倒下了才看倒下的（只为算距离，不会再咬） */
     const near = m => targets.reduce((a, b) => Math.hypot(b.x - m.x, b.z - m.z) < Math.hypot(a.x - m.x, a.z - m.z) ? b : a);
-    const bite = (q, d, slow, push, attacker) => { if(q.slot!==undefined&&String(q.id).startsWith('castle-guard-')){window.CastleGuards?.hurt(q,d,attacker||{x:q.x,z:q.z-1});return;} if (q === p) { hurt(d); if (slow) slowMe(); if (push) pushMe(push[0], push[1]); } else Net.hurt(q.id, d, slow, push); };
-    if (!animalPreview && (spawnT -= dt) < 0) { // 夜里优先补影狼（最多 3 只），其余时间补普通动物（最多 8 只）
+    const bite = (q, d, slow, push, attacker) => { d=AirCombat.damage(attacker?.type,q,d); if(q.slot!==undefined&&String(q.id).startsWith('castle-guard-')){window.CastleGuards?.hurt(q,d,attacker||{x:q.x,z:q.z-1});return;} if (q === p) { hurt(d,false,'bite'); if (slow) slowMe(); if (push) pushMe(push[0], push[1]); } else Net.hurt(q.id, d, slow, push); };
+    if (!animalPreview && !beastReview && (spawnT -= dt) < 0) { // 夜里优先补影狼（最多 3 只），其余时间补普通动物（最多 8 只）
       spawnT = 1.5; const c = everyone[Math.floor(Math.random() * everyone.length)], keep = [p.x, p.y, p.z]; p.x = c.x; p.y = c.y; p.z = c.z; // ponytail: 刷怪函数都围着 p 找位置，联机时临时把 p 挪到被选中的玩家那里，刷完挪回来
       const foes = mobs.filter(m => m.type.foe).length;
       homeAt = homeAt || spawnPos();
       const calm = dayK > 0.5 && Math.hypot(p.x - homeAt.x, p.z - homeAt.z) < SAFE_R; // 出生点附近的白天：怪物最多 2 只，补得也慢（每次只有 1/4 的机会），新手先学会挖和做工具
-      if (foes < (calm ? 2 : 6) && !(calm && Math.random() < 0.75)) {
+      const ancient=Core.AncientForests.at(p.x,p.z);
+      if(ancient)spawnAncient();
+      if (!ancient && foes < (calm ? 2 : 6) && !(calm && Math.random() < 0.75)) {
         const n = mobs.length; spawnFoe(); spawnDrifter();
-        if (calm) while (mobs.length > n && mobs.filter(m => m.type.foe).length > 2) { const m = mobs.pop(); scene.remove(m.mesh); m.mobMat.dispose(); } // 一次来一群的（咬咬鱼）也不能超过 2 只
+        if (calm) while (mobs.length > n && mobs.filter(m => m.type.foe).length > 2) { const m = mobs.pop(); scene.remove(m.mesh); AncientBeastModels.dispose(m.mesh); m.mobMat.dispose(); } // 一次来一群的（咬咬鱼）也不能超过 2 只
       } // 别处和夜里：怪物同时最多 6 只，同一种最多 3 只
-      if (mobs.length - foes < 8) spawnMob();       // 普通动物最多 8 只
+      if (!ancient && mobs.length - foes < 8) spawnMob();       // 普通动物最多 8 只
       p.x = keep[0]; p.y = keep[1]; p.z = keep[2];
     }
     for (let i = mobs.length - 1; i >= 0; i--) {
-      const m = mobs[i], playerTarget = near(m), q = window.CastleGuards?.targetFor?.(m,playerTarget)||playerTarget;
-      if (m.hp <= 0 || (!m.castleResident && Math.hypot(m.x - playerTarget.x, m.z - playerTarget.z) > R * CH + 8) || m.y < -5) { scene.remove(m.mesh); m.mobMat.dispose(); mobs.splice(i, 1); continue; }
+      const m = mobs[i], avengers=targets.filter(t=>!t.dn&&AirCombat.retaliating(m,t)&&Math.hypot(t.x-m.x,t.z-m.z)<24);
+      const playerTarget=avengers.length?avengers.reduce((a,b)=>Math.hypot(a.x-m.x,a.z-m.z)<Math.hypot(b.x-m.x,b.z-m.z)?a:b):near(m);
+      const q=avengers.length?playerTarget:window.CastleGuards?.targetFor?.(m,playerTarget)||playerTarget;
+      if (m.hp <= 0 || (!m.castleResident && Math.hypot(m.x - playerTarget.x, m.z - playerTarget.z) > R * CH + 8) || m.y < -5) { scene.remove(m.mesh); AncientBeastModels.dispose(m.mesh); m.mobMat.dispose(); mobs.splice(i, 1); continue; }
       if (m.type.fly || m.type.swim) { drift(m, dt, q, (q,d,slow,push)=>bite(q,d,slow,push,m)); continue; }
+      if(m.reviewPose){
+        const reviewDt=m.reviewPaused?(m.reviewStep||0):dt;m.reviewStep=0;
+        m.reviewClock=(m.reviewClock||0)+reviewDt;const trigger=m.reviewPose==='attack'&&(m.reviewClock%2.4)<.2;
+        m.reviewMove?.(reviewDt);groundRig(m);
+        if(m.mesh.userData.ancientRig)AncientBeastModels.animate(m.mesh.userData.ancientRig,reviewDt,['walk','ride','climb'].includes(m.reviewPose)?(m.reviewSpeed??1.8):0,trigger);
+        else m.legs.forEach((l,i)=>l.rotation.x=m.reviewPose==='walk'?Math.sin(m.reviewClock*5+(i%3?Math.PI:0))*.55:0);
+        poseMob(m,m.y,0);continue;
+      }
+      const previousXZ=[m.x,m.z];
       const oldAngle=m.a;
       if ((m.t -= dt) < 0) { m.t = 1.5 + Math.random() * 3; m.walk = Math.random() < 0.65; m.a = Math.random() * 6.283; } // 闲逛
       m.detour = Math.max(0, (m.detour || 0) - dt);                                                                    // 绕路期间不被逃跑/追击的朝向覆盖
@@ -1462,12 +1536,12 @@
       if (m.type.foe) {
         const T = m.type, dd = Math.hypot(m.x - q.x, m.z - q.z);
         if (q.dn && dd < 10 && !T.still) m.flee = 0.5;                                        // 对手已经倒下：不再攻击，转身走开
-        if (T.charge && dd < T.charge) m.angry = 3;                                            // 鬃猪：靠近到 4 格内就发怒 3 秒
+        if (T.charge && dd < T.charge && !q.gentle) m.angry = 3;                                            // 鬃猪：靠近到 4 格内就发怒 3 秒
         m.angry = Math.max(0, (m.angry || 0) - dt);
         if (T.sleeper && !m.awake) { if (m.wake) { if ((m.wake -= dt) <= 0) m.awake = true; } else if (dd < T.sleeper) m.wake = 2; m.walk = false; m.t = 9; } // 岩偶：走到 3 格内才醒，起身要 2 秒
         if (T.burrow) m.up = dd < 2.5 ? (m.up || 0) + dt : 0;                                   // 沙虫：到你身边才钻出来，钻出 1 秒后才咬
         const onSand = !T.burrow || world.get(Math.floor(q.x), Math.floor(q.y - 0.5), Math.floor(q.z)) === 4; // 你站在岩石或砖上它上不来
-        const mean = !q.dn && !q.calm && (T.hostile || m.angry > 0) && !(T.sleeper && !m.awake) && onSand && !(T.burrow && dd < 2.5 && m.up < 1),
+        const mean = !q.dn && !q.calm && ((T.hostile && !q.gentle) || m.angry > 0) && !(T.sleeper && !m.awake) && onSand && !(T.burrow && dd < 2.5 && m.up < 1),
           sight = q.cloak === 2 ? 12 : T === WOLF && q.cloak ? 8 : 18; // 影行斗篷：所有怪物 12 格外不发现你 // 穿着夜行斗篷，影狼 8 格外不发现你
         if (!T.day && dayK > 0.5) m.hp = 0;                                                    // 夜行的怪物天亮消散
         else if (T.still) { m.walk = false; m.t = 9; }                                         // 缠藤不会走
@@ -1490,7 +1564,10 @@
       m.mobMat.emissive.setRGB(Math.max(0,m.sq)/.24*.85,0,0);
       m.legs.forEach((l, i) => { l.rotation.x = sp ? Math.sin(m.ph + (i % 3 ? Math.PI : 0)) * 0.55 : 0; }); // 对角的腿同相
       m.off = m.type.burrow && !(m.up > 0) ? -1.2 : 0;                                         // 沙虫在沙下时只露出一个头
-      poseMob(m, m.y + m.off, lunge(m, dt)); m.mesh.scale.y = (m.sq > 0 ? 0.8 : 1) * (m.type.sleeper && !m.awake && !m.wake ? 0.5 : 1) * (m.type.scale || 1);
+      const ancientAttack=m.lunge>0,animalLunge=lunge(m,dt);
+      groundRig(m);
+      if(m.mesh.userData.ancientRig)AncientBeastModels.animate(m.mesh.userData.ancientRig,dt,Math.hypot(m.x-previousXZ[0],m.z-previousXZ[1])/Math.max(dt,.001)/(m.type.scale||1),ancientAttack);
+      poseMob(m, m.y + m.off, m.mesh.userData.ancientRig?0:animalLunge); m.mesh.scale.y = (m.sq > 0 ? 0.8 : 1) * (m.type.sleeper && !m.awake && !m.wake ? 0.5 : 1) * (m.type.scale || 1);
       m.mesh.visible = seen(m);
     }
   }
@@ -1591,8 +1668,10 @@
       [0.22, 0.22, 0.13, 0, 0.42, 0, '#d0655a'], [0.3, 0.05, 0.125, 0, 0.59, 0, '#f1d9c8']],
     [TORCH]: [[0.05, 0.5, 0.05, 0, 0.25, 0, WOOD], [0.09, 0.1, 0.09, 0, 0.54, 0, '#3a2a1a'], [0.08, 0.12, 0.08, 0, 0.64, 0, '#ff9a20'], [0.045, 0.1, 0.045, 0, 0.73, 0, '#ffe890']],
   };
+  for(const m of Object.values(Core.MINERALS))TOOLS[m.id]=[[.28,.3,.24,0,.4,0,m.color]];
   TOOLS[466]=[[.3,.3,.3,0,.4,0,'#47272b'],[.15,.18,.32,0,.4,0,'#ff7d24'],[.17,.12,.2,0,.61,0,'#ffc868']];
   TOOLS[290] = [[0.26, 0.3, 0.26, 0, 0.4, 0, '#4e5a3a'], [0.1, 0.08, 0.1, 0, 0.6, 0, '#6c6a66'], [0.04, 0.14, 0.04, 0.08, 0.62, 0, '#c9a23a']]; // 手雷
+  TOOLS[839]=TOOLS[109]; // Iron bucket filled with lava.
   for(const id of [293,294,295,296,298])TOOLS[id]=[[.48,.62,.025,0,.45,0,'#315b83']];
   for(const id of [...CerealCrops.list.flatMap(d=>[d.product,d.seed]),...Array.from({length:8},(_,i)=>450+i),...Array.from({length:12},(_,i)=>400+i),300,301,302,303,304,305,306,307,308,309,320,321,322,323,324,325,360,361])TOOLS[id]=[[.3,.4,.3,0,.4,0,'#368b9c']];
   TOOLS[297]=[[.3,.06,.3,0,.4,0,'#e4b74a']];
@@ -1642,7 +1721,8 @@
   const handScene = new THREE.Scene(), handCam = new THREE.PerspectiveCamera(50, 1, 0.01, 10), holder = new THREE.Group();
   const handLight = new THREE.DirectionalLight(0xfff2d8, 0.6); handLight.position.set(-1, 2, 1.5);
   const handAmb = new THREE.AmbientLight(0xffffff, 0.75);
-  const handGlow=new THREE.PointLight(0xffb65e,0,3,2),HAND_LOCAL=1.6; // HAND_LOCAL：附近光源照到手上的倍数；补光离手约 0.7 格，衰减后约剩 0.6，乘回来和旁边方块差不多亮handGlow.position.set(.2,.1,-.7);
+  const handGlow=new THREE.PointLight(0xffe4c7,0,3,2),HAND_LOCAL=.65; // HAND_LOCAL：附近光源照到手上的倍数；补光离手约 0.7 格，衰减后约剩 0.6，乘回来和旁边方块差不多亮
+  handGlow.position.set(.2,.1,-.7);
   handScene.add(handAmb, handLight, holder,handGlow);
   holder.position.set(0.5, -0.5, -1); holder.scale.setScalar(0.72);
   const heldMat = new THREE.MeshLambertMaterial({ map: tex });
@@ -1665,15 +1745,15 @@
     if(id&&isBlock(id)&&!(window.Automation&&AutomationCore.isDevice(id))&&!(window.Transit&&[600,610,611,612].includes(id))){
       if(BuildingIcons.supports(id))model=BuildingIcons.create(id,tex);
       else{const g=new THREE.BoxGeometry(1,1,1),uv=g.attributes.uv;for(let i=0;i<24;i++)uv.setX(i,(BLOCKS[id].tiles[i>>2===2?0:i>>2===3?2:1]+0.01+uv.getX(i)*0.98)/ATLAS_TILES);model=new THREE.Mesh(g,heldMat);} // 面顺序 +x -x +y -y +z -z
-    }else if([106,107,108,109].includes(id))model=ItemArt.create(id,TOOLS[id],pack==='natural');
-    const size=model&&new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()),stem=!!size&&Math.min(size.x,size.z)<.02&&!Core.vineInfo(id),hang=[106,107,108,109].includes(id)||Core.isBed(id); // ponytail: 扁平贴片=花草，攥着一束；十字交叉的植物仍按托着算。桶：攥着提手提着
-    const hand=heldHand=HandMotion.rig(FirstPersonHand.create(!!model&&!stem&&!hang?'side':false,stem||hang||id===TORCH?.031:id===PICK?.039:id===PICK2?.038:.035));
+    }else if([106,107,108,109,839].includes(id))model=ItemArt.create(id,TOOLS[id],pack==='natural');
+    const size=model&&new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()),stem=!!size&&Math.min(size.x,size.z)<.02&&!Core.vineInfo(id),hang=[106,107,108,109,839].includes(id)||Core.isBed(id); // ponytail: 扁平贴片=花草，攥着一束；十字交叉的植物仍按托着算。桶：攥着提手提着
+    const hand=heldHand=HandMotion.rig(FirstPersonHand.create([106,107,108,109,839].includes(id)?'bucket':!!model&&!stem&&!hang?'side':false,stem||hang||id===TORCH?.031:id===PICK?.039:id===PICK2?.038:.035));
     // Item-specific yaw must not twist the player’s wrist or reverse the forearm.
     hand.rotation.y=-(HELD_YAW[id] || -0.9);
     holder.add(hand);
     if (!id) return;
     if(model){
-      const b=new THREE.Box3().setFromObject(model),k=stem?.34/size.y:Core.isBed(id)?.62/Math.max(size.x,size.y,size.z):hang?.3/size.y:.2/Math.max(size.x,size.y,size.z),inner=new THREE.Group(),outer=new THREE.Group();
+      const b=new THREE.Box3().setFromObject(model),k=stem?.34/size.y:Core.isBed(id)?.62/Math.max(size.x,size.y,size.z):hang?.43/size.y:.2/Math.max(size.x,size.y,size.z),inner=new THREE.Group(),outer=new THREE.Group();
       inner.add(model);inner.scale.setScalar(k);inner.position.set(-(b.min.x+b.max.x)/2*k,hang?-b.max.y*k:-b.min.y*k,-(b.min.z+b.max.z)/2*k); // 底面中心放到原点；桶是提手顶端放到原点、桶身垂在下面
       if(stem)for(const [z,y,x,s,shade,warm] of [[-.33,.4,.15,.86,.78,.05],[-.16,-.6,-.22,.95,.9,-.04],[0,.1,.05,1.05,1,0],[.17,.7,-.15,.92,.86,.06],[.34,-.3,.22,.84,.76,-.05],[-.06,1.3,-.32,.8,.68,.03],[.08,-1.2,.28,.82,.7,-.03]]){ // 一束：七枝花，茎在拳头里收拢；每枝朝向、大小、深浅、冷暖都不一样，靠后的暗一些，不像一个模子印出来的
         const f=new THREE.Group(),c=inner.clone();
@@ -1684,6 +1764,7 @@
       const side=hand.userData.side||hand.children.some(c=>c.userData?.side); // 侧面拿：方块底面中心在手掌左边（手的坐标 −.1, .05, 0）
       outer.position.set(...(stem?[0,.1,0]:hang?[0,.2,0]:side?[-.1,.05,0]:[.03,.118,.07])).applyAxisAngle(new THREE.Vector3(0,1,0),hand.rotation.y); // 掌心 / 拳心在手的坐标里，换算到 holder 里（物体留在 holder，跟着手腕动画走）
       if(stem)outer.rotation.y=.6; // 花朵转向镜头
+      if([106,107,108,109,839].includes(id))outer.rotation.y=hand.rotation.y; // 提手两侧沿拳头前后垂下，避开右侧手掌和前臂
       return holder.add(outer);
     }
     if(skinFor(id)!=='default')return holder.add(WeaponSkins.create(skinFor(id)));
@@ -1750,7 +1831,7 @@
   };
   const cell = (id, label, bare) => {
     const tier = [PICK,AXE,SHOVEL,SWORD].includes(id) ? 'stone' : [PICK2,SWORD2].includes(id) ? 'iron' : '';
-    return `<div ${id ? `style="background-image:url(${icon(id)})" title="${displayName(id)}"` : ''}><span>${label}</span>${materialMarks[tier] || ''}${!bare && id && (id < 20 || id === TORCH || id >= 30) ? `<b>${inv[id] || 0}</b>` : ''}</div>`;
+    return `<div ${id ? `style="background-image:url(${icon(Core.mineralDrop(id))})" title="${displayName(id)}"` : ''}><span>${label}</span>${materialMarks[tier] || ''}${!bare && id && (id < 20 || id === TORCH || id >= 30) ? `<b>${inv[id] || 0}</b>` : ''}</div>`;
   };
   function renderBar() {
     for (let i = 0; i < slots.length; i++) if (slots[i] && !(inv[slots[i]] > 0)) slots[i] = 0; // 用完的物品从快捷栏消失（手里也跟着空）
@@ -1778,11 +1859,11 @@
   }
   // 配方里写的“橡木板”（8）用哪种木板都行；写的“橡木原木”（6）用哪种原木都行（做木板的配方除外，各做各的）
   const ANY = { 8: Core.WOODS.map(w => w.plank), 6: Core.WOODS.map(w => w.log) };
-  const pool = (id, out) => ANY[id] && !(id === 6 && ANY[8].includes(out)) ? ANY[id] : null;
+  const pool = (id, out) => Core.MINERALS[id] ? [Core.mineralDrop(id),id] : ANY[id] && !(id === 6 && ANY[8].includes(out)) ? ANY[id] : null;
   const have = (id, out) => { const p = pool(id, out); return p ? p.reduce((n, k) => n + (inv[k] || 0), 0) : inv[id] || 0; };
   const take = (id, n, out) => { for (const k of pool(id, out) || [id]) { const u = Math.min(n, inv[k] || 0); inv[k] = (inv[k] || 0) - u; n -= u; if (!n) break; } };
-  const needName = (id, out) => pool(id, out) ? (id === 8 ? 'plank' : 'log') : itemName(id);
-  const craftCategory=id=>ARMOR[id]||[48].includes(id)?'gear':isBlock(id)?'building':[23,26,27,29,153,261,262,263,264,265].includes(id)?'weapons':[16,17,18,19,20,21,22,25,28,49,106,107,108,109].includes(id)?'tools':'other';
+  const needName = (id, out) => Core.MINERALS[id] ? itemName(Core.mineralDrop(id)) : pool(id, out) ? (id === 8 ? 'plank' : 'log') : itemName(id);
+  const craftCategory=id=>ARMOR[id]||[48].includes(id)?'gear':isBlock(id)?'building':[23,26,27,29,153,261,262,263,264,265].includes(id)?'weapons':[16,17,18,19,20,21,22,25,28,49,106,107,108,109,839].includes(id)?'tools':'other';
   const recipeTip=document.createElement('div');recipeTip.id='recipeTip';recipeTip.hidden=true;recipeTip.setAttribute('role','status');$('bag').append(recipeTip);
   let recipeTipTimer;
   function explainRecipe(button){
@@ -1807,11 +1888,11 @@
     $('craft').innerHTML = RECIPES.map(([out, n, need], i) => {
       // Keep original recipe indices; town recipes are discovered only in their workshops.
       if (CityCrafts.cityFor(out)) return '';
-      const ok = Object.keys(need).every(id => have(+id, out) >= need[id]) && !(out >= 20 && !isBlock(out) && ![TORCH, 264, 265, 266, 267, 300, 301, 302, 303].includes(out) && (inv[out] || equip.includes(out))); // 工具和装备已有就不能再做；方块、弹药和材料不限
+      const ok = Object.keys(need).every(id => have(+id, out) >= need[id]); // Materials determine availability; owned weapons and tools can be crafted again.
       const materials=Object.keys(need).map(key=>{
         const id=+key,owned=have(id,out),required=need[id],name=needName(id,out);
         const representative=(pool(id,out)||[id]).find(k=>inv[k]>0)||id;
-        return `<button type="button" data-explain="${id}" data-word="${name}" data-generic="${!!pool(id,out)}" class="recipe-material${owned<required?' missing':''}" title="${Lang.display(name)}: ${owned} / ${required}" aria-label="${name}: ${owned} / ${required}${owned<required?' · not enough':''}"><img src="${icon(representative)}" alt=""><span>${owned}<span class="recipe-required"> / ${required}</span></span></button>`;
+        return `<button type="button" data-explain="${id}" data-word="${name}" data-generic="${!!ANY[id]}" class="recipe-material${owned<required?' missing':''}" title="${Lang.display(name)}: ${owned} / ${required}" aria-label="${name}: ${owned} / ${required}${owned<required?' · not enough':''}"><img src="${icon(Core.mineralDrop(representative))}" alt=""><span>${owned}<span class="recipe-required"> / ${required}</span></span></button>`;
       }).join('');
       return `<div class="recipe-row" data-i="${i}" data-category="${craftCategory(out)}" data-ready="${ok}"><button type="button" class="recipe-result" data-explain="${out}" aria-label="Read ${itemName(out)}"><img src="${icon(out)}" alt=""><span title="${displayName(out)}">${displayName(out)}${n > 1 ? ' ×' + n : ''}</span></button><span class="recipe-materials">${materials}</span><button type="button" class="recipe-make" aria-label="Craft ${itemName(out)}" ${ok?'':'disabled'}>合成</button></div>`;
     }).join('');
@@ -1932,12 +2013,16 @@
     throwing:()=>hotbarActive&&throwableTool(selectedItem())&&inv[selectedItem()]>0,
     food:()=>hotbarActive&&(Survival.food[selectedItem()]||CityCrafts.items[selectedItem()])&&inv[selectedItem()]>0?selectedItem():0,
     place:()=>place(),
+    tap:()=>place({screenTap:true}),
     drop:()=>throwHeld(),
     aimAt:(x,y)=>aimAtScreen(x,y)
   });
   $('reset').onclick = () => { if (confirm('Clear the world and start again?')) { hasStarted=false;clearTimeout(saveTimer);removeEventListener('pagehide', saveNow); localStorage.removeItem(SAVE); if(selectedSave===1)localStorage.removeItem(OLD); location.reload(); } };
   $('view').oninput = e => { setView(+e.target.value); saveSoon(); };
   for (const r of document.querySelectorAll('input[name=quality]')) r.onchange = e => { setHQ(e.target.value !== 'normal', e.target.value === 'ultra'); saveSoon(); };
+  const showMode = () => { for (const r of document.querySelectorAll('input[name=gameMode]')) r.checked = r.value === gameMode; const left = Survival.GRACE_DAYS - Math.floor(time / DAY); $('gameModeNote').textContent = gameMode !== 'beginner' ? '' : left > 0 ? `(Safe days left: ${left})` : '(Safe days are over. Animals may attack now.)'; };
+  for (const r of document.querySelectorAll('input[name=gameMode]')) r.onchange = e => { gameMode = e.target.value; showMode(); saveSoon(); };
+  $('settingsBtn').addEventListener('click', showMode); $('tab-world').addEventListener('click', showMode); showMode();
   $('pack').onchange = e => { pack = e.target.value; applyPack(); saveSoon(); };
   $('exp').onclick = () => { const a = document.createElement('a'); a.href = atlas.toDataURL(); a.download = 'stonisle-pack.png'; a.click(); };
   $('imp').onclick = () => $('file').click();
@@ -1977,6 +2062,7 @@
   document.addEventListener('mousemove', e => {
     if (!playing || mobileControls.mobile || animalPreview || waterPreview) return;
     if(document.pointerLockElement!==cv&&e.target!==cv)return; // Unlocked previews: moving over UI must not turn the camera.
+    if(beastReview)return;
     yaw -= e.movementX * 0.0022;
     pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
   });
@@ -1988,13 +2074,13 @@
   addEventListener('mouseup', () => { if(mobileControls.mobile)return; held = false; digProgress=0; digKey=''; miningFX.reset(); $('prog').style.width='0px'; schedule(); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
-    if(furnaceOpen){if(e.code==='Escape'||e.code==='KeyE'){e.preventDefault();if(window.CityControl?.opened)CityControl.close();else if(window.QuantumRailgun?.opened)QuantumRailgun.close();else if(window.Home?.chestOpened)Home.closeChest();else if(window.Automation?.opened)Automation.close();else if(window.Transit?.opened)Transit.close();else Furnace.close();}return;}
+    if(furnaceOpen){if(e.code==='Escape'||e.code==='KeyE'){e.preventDefault();if(window.CityControl?.opened)CityControl.close();else if(window.QuantumRailgun?.opened)QuantumRailgun.close();else if(window.Home?.chestOpened)Home.closeChest();else if(window.Automation?.opened)Automation.close();else if(window.Transit?.opened)Transit.close();else if(window.Farm?.fireOpened)Farm.closeFire();else Furnace.close();}return;}
     if(e.code==='Escape'&&settingsOpen){e.preventDefault();return closeSettings();}
     if (e.code === 'KeyE' && (playing || bagOpen)) return toggleBag();
     if (bagOpen && e.code === 'Escape') { bagOpen = false; $('bag').classList.add('off'); return setPlaying(false); }
     if (!e.repeat && e.code >= 'Digit1' && e.code <= 'Digit9' && (playing || bagOpen)) select(+e.code[5] - 1);
     if (!playing) return;
-    if(e.code==='KeyF'&&!mobileControls.mobile&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)&&!e.target?.isContentEditable){if(window.Automation?.interact?.()||window.Transit?.interact()||window.QuantumRailgun?.trigger()||window.CityControl?.interactNearby()){e.preventDefault();held=false;return;}}
+    if(e.code==='KeyF'&&!mobileControls.mobile&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)&&!e.target?.isContentEditable){if(window.Farm?.openFire(aim())||window.Automation?.interact?.()||window.Transit?.interact()||window.QuantumRailgun?.trigger()||window.CityControl?.interactNearby()){e.preventDefault();held=false;return;}}
     if(e.code==='KeyX'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(BLADES.includes(selectedItem()))select(sel);else{const i=slots.indexOf(onBack());if(i>=0)select(i,false);}return;}
     if((e.code==='KeyQ'||e.code==='KeyG')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();throwHeld(e.shiftKey);return;}
     if (e.code === 'Escape' && !document.pointerLockElement) return setPlaying(false);
@@ -2014,7 +2100,7 @@
     if (document.hidden) return;
     if (last && t - last < 15) return schedule();   // 120Hz 屏降到 60
     const dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016; last = t;
-    if (playing) { if (!dead && !window.Home?.sleeping) { step(dt); digStep(dt); } miningFX.update(dt); tickMobs(dt); updateWater(dt); if(!(window.Net&&Net.guest))time += dt; }
+    if (playing) { if (!dead && !window.Home?.sleeping) { step(dt); digStep(dt); } miningFX.update(dt); tickMobs(dt); updateWater(dt); if(!beastReview&&!(window.Net&&Net.guest))setWorldTime(time+dt); }
     if(playing&&!dead){const regen=cityEffects.tick(dt);if(regen){hp=Math.min(MAXHP,hp+regen);renderHP();}}
     if(playing&&!dead)HerbFarming.tick(dt);
     if(playing)TorchTool.update(dt);
@@ -2034,7 +2120,8 @@
     if(materialPreview&&new URLSearchParams(location.search).has('architectureReview')){const s=save.exploration.sites[Math.min(4,+new URLSearchParams(location.search).get('discoveryReview')||0)];camera.position.set(s.x+94,(s.base||30)+58,s.z+125);camera.rotation.set(-.35,.73,0);}
     updateSky();
     holder.updateMatrixWorld(true);torchWorld.set(0,.68,0);holder.localToWorld(torchWorld);
-    torchWorld.applyQuaternion(camera.quaternion).add(camera.position);
+    // Keep the emitter on the viewer side of close faces, rather than beyond the held model.
+    torchWorld.multiplyScalar(.25).applyQuaternion(camera.quaternion).add(camera.position);
     torchDirection.copy(torchWorld).sub(camera.position);const torchDistance=torchDirection.length();torchDirection.normalize();
     const torchHit=raycast((x,y,z)=>world.get(x,y,z),camera.position.toArray(),torchDirection.toArray(),torchDistance);
     // 火把的光源不能贴着墙：贴着墙时光几乎是擦着墙面照过去的，面前这堵墙反而最黑；窄洞里光源还会落到侧面的墙里，整个洞被自己的影子盖住。
@@ -2048,7 +2135,7 @@
     window.BackgroundMusic?.update(dt,dayK,p.y+EYE<Core.heightAt(p.x,p.z)-2);
     const handSky=lighting.skyAt(p.x,p.y+EYE,p.z);handAmb.color.multiplyScalar(handSky);handLight.intensity*=handSky;
     for(const mob of mobs)if(mob.mobMat.userData.skyExposure)mob.mobMat.userData.skyExposure.value=lighting.skyAt(mob.x,mob.y+mob.type.h,mob.z);
-    handGlow.intensity=(selectedItem()===TORCH?lighting.torch.intensity*.3:0)+lighting.localAt(camera.position)*HAND_LOCAL; // 旁边放着的火把、灯、别人手里的火把也照亮自己的手和工具
+    handGlow.intensity=Math.min(1.35,(selectedItem()===839?.7:selectedItem()===TORCH?lighting.torch.intensity*.3:0)+lighting.localAt(camera.position)*HAND_LOCAL); // 旁边放着的火把、灯、别人手里的火把也照亮自己的手和工具
     if (hq) updateShadow();
     const h = aim(); updateTargetOutline(h,t);
     if (playing) Lang.look(h ? window.HerbFarming?.label(h) || (window.Home && Home.label(h)) || (h.torch ? itemName(TORCH) : lookName(h)) : '', t, [p.x, p.y + EYE, p.z], lookDir(), mobs, h ? h.t : 6, h ? [h.x,h.y,h.z,h.torch?'torch':world.get(h.x,h.y,h.z)].join(',') : ''); // 名称显示两秒；更换目标后重新计时
@@ -2060,7 +2147,7 @@
     window.QuantumRailgun?.afterRender(camera);
     const swordHeld=[SWORD,SWORD2,29,153].includes(heldId),miningHeld=[PICK,PICK2,AXE,SHOVEL,16,17,18,19,28].includes(heldId);
     swing = Math.max(0, swing - dt*(swordHeld?.65:miningHeld?.78:1)); if (held && hotbarActive && !swing) beginSwing();
-    const handX=Math.min(.5,handCam.aspect*(heldId===PICK||heldId===PICK2?.09:.24)),handY=[106,107,108,109].includes(heldId)?-.27:-.43; // 提着桶：手抬高一点，桶身垂在手下还能看见
+    const handX=Math.min(.5,handCam.aspect*(heldId===PICK||heldId===PICK2?.09:.24)),handY=[106,107,108,109,839].includes(heldId)?-.27:-.43; // 提着桶：手抬高一点，桶身垂在手下还能看见
     holder.position.set(handX,handY,-1);
     scoop = Math.max(0, scoop - dt);
     if(scoop>0){
@@ -2068,6 +2155,8 @@
       const u=1-scoop/SCOOP,dip=Math.sin(u*Math.PI),tilt=scoopFill?Math.sin(Math.min(1,u*1.6)*Math.PI):Math.sin(u*Math.PI);
       holder.position.set(handX-dip*.12,handY-(scoopFill?dip*.22:dip*.05),-1-dip*.15);
       holder.rotation.set(-.25-tilt*(scoopFill?1.1:.9),HELD_YAW[heldId]||-.9,.12+tilt*.25);
+    }else if([106,107,108,109,839].includes(heldId)){
+      holder.rotation.set(.38,-.25,.08);
     }else if(swordHeld){
       // Shoulder-driven diagonal slash: short wind-up, fast cut, slower recovery.
       const phase=swing>0?1-swing/.3:0;
@@ -2136,7 +2225,7 @@
     const controls=document.createElement('div');controls.style.cssText='position:fixed;right:12px;top:12px;z-index:2;display:flex;gap:8px';
     const reset=document.createElement('button'),walk=document.createElement('button');
     reset.textContent='重置测试鹿';walk.textContent='测试上一格台阶';
-    reset.onclick=()=>{for(const m of mobs){scene.remove(m.mesh);m.mobMat.dispose();}mobs.length=0;spawnMob(TYPES[1],{x:8,z:6});};
+    reset.onclick=()=>{for(const m of mobs){scene.remove(m.mesh);AncientBeastModels.dispose(m.mesh);m.mobMat.dispose();}mobs.length=0;spawnMob(TYPES[1],{x:8,z:6});};
     walk.onclick=()=>{for(const m of mobs){m.walk=true;m.t=60;m.a=Math.PI;}};
     controls.append(reset,walk);document.body.appendChild(controls);
   }
@@ -2150,7 +2239,7 @@
   }
   if(artReview){
     const review=document.createElement('div');review.style.cssText='position:fixed;left:12px;top:12px;z-index:8;max-width:96vw;padding:10px;background:#352b20e8;border:1px solid #9a805a;border-radius:8px;display:flex;gap:8px;flex-wrap:wrap';
-    window.refreshArtReview=()=>{review.replaceChildren();for(const [name,ids] of [['Home',[60,184,188,192,64,66,76,196,197,198,74,59,96,97]],['Garden',[77,78,79,87,88,89,98,99]],['Supplies',[100,101,102,103,104,105,106,107,108,109]],['Food & materials',[30,32,112,115,31,37,132,136,137,114]]]){const section=document.createElement('div');section.innerHTML='<div style="color:#cfbb97;font:12px system-ui;margin-bottom:4px">'+name+'</div>';for(const id of ids){const img=document.createElement('img');img.src=icon(id);img.alt=Lang.item(id);img.title=Lang.item(id);img.style.cssText='width:42px;height:42px;background:#1d1b17;border-radius:6px;margin:2px';section.append(img);}review.append(section);}};
+    window.refreshArtReview=()=>{review.replaceChildren();for(const [name,ids] of [['Home',[179,60,184,188,192,64,66,76,196,197,198,74,59,96,97]],['Garden',[77,78,79,87,88,89,98,99]],['Supplies',[100,101,102,103,104,105,106,107,108,109]],['Food & materials',[30,32,112,115,31,37,132,136,137,114]]]){const section=document.createElement('div');section.innerHTML='<div style="color:#cfbb97;font:12px system-ui;margin-bottom:4px">'+name+'</div>';for(const id of ids){const img=document.createElement('img');img.src=icon(id);img.alt=Lang.item(id);img.title=Lang.item(id);img.style.cssText='width:42px;height:42px;background:#1d1b17;border-radius:6px;margin:2px';section.append(img);}review.append(section);}};
     document.body.append(review);refreshArtReview();
   }
   if(rangedReview){
@@ -2175,7 +2264,7 @@
    const title=document.createElement('div');title.textContent=site.name;const reset=document.createElement('button');reset.textContent='重置建筑预览视角';reset.onclick=()=>{p.x=site.x+29.5;p.y=48;p.z=site.z+32.5;yaw=.73;pitch=-.35;};
    const status=document.createElement('div');status.id='castleReviewStatus';panel.append(title,reset,status);document.body.append(panel);
   }
-  window.game = { get observerMode(){return observerMode;}, inventoryCategory,setInventoryFilter(key){inventoryFilter=key;renderBag();},railgunPlace,railgunRotate, herbState, isPreview:materialPreview, exploration:exploration||save.exploration, homeState:save.home,freeSpawn,castleWorld:!!save.castleResidents,guardState,furnaces:furnaceState,railgunLoads,railgunStores,transitState,furnaceModal,saveNow, lookDir: () => lookDir(), eye: EYE, get naturalItems(){return pack==='natural';}, debug: { frame, spawnFoe, spawnMob, spawnAt, spawnDrifter, FOES, WOLF }, mobState, mobSync, mobHit, takeLoot, slow() { slowMe(); }, push(x, z) { pushMe(x, z); }, get low() { return hp < MAXHP / 2; }, get cloak() { return equip.includes(150) ? 2 : equip.includes(47) ? 1 : 0; }, get playing() { return playing; }, torches: placedTorches, get dead() { return dead; }, get swinging() { return swing > 0; }, get swingPhase() { return swing > 0 ? 1 - swing / 0.3 : 0; }, get air() { return !onGround; }, itemMesh(id,weaponSkin) { // 给联机小人和形象预览用：手里拿的东西
+  window.game = { specimenPreview:beastReview, get observerMode(){return observerMode;}, inventoryCategory,setInventoryFilter(key){inventoryFilter=key;renderBag();},railgunPlace,railgunRotate, herbState, isPreview:materialPreview, exploration:exploration||save.exploration, homeState:save.home,freeSpawn,castleWorld:!!save.castleResidents,guardState,furnaces:furnaceState,railgunLoads,railgunStores,transitState,furnaceModal,saveNow, lookDir: () => lookDir(), eye: EYE, get naturalItems(){return pack==='natural';}, debug: { frame, spawnAncient, spawnFoe, spawnMob, spawnAt, spawnDrifter, FOES, WOLF }, mobState, mobSync, mobHit, takeLoot, slow() { slowMe(); }, push(x, z) { pushMe(x, z); }, get low() { return hp < MAXHP / 2; }, get cloak() { return equip.includes(150) ? 2 : equip.includes(47) ? 1 : 0; }, get playing() { return playing; }, torches: placedTorches, get dead() { return dead; }, get swinging() { return swing > 0; }, get swingPhase() { return swing > 0 ? 1 - swing / 0.3 : 0; }, get air() { return !onGround; }, get climbing() { return climbing && !onGround; }, itemMesh(id,weaponSkin) { // 给联机小人和形象预览用：手里拿的东西
       if (!id || (!isBlock(id) && !TOOLS[id])) return null;
       if(window.Automation&&AutomationCore.isDevice(id)){const m=Automation.model(id);m.scale.setScalar(.42);m.position.y=.14;return m;}
       if(window.Transit&&[600,610,611,612].includes(id)){const m=Transit.model(id);m.scale.setScalar(.42);m.position.y=.14;return m;}
@@ -2183,9 +2272,9 @@
       if(BuildingIcons.supports(id)){const m=BuildingIcons.create(id,tex),b=new THREE.Box3().setFromObject(m);m.scale.setScalar(.34/Math.max(1,b.max.y-b.min.y));m.position.y=.15;return m;}
       const g = new THREE.BoxGeometry(0.3, 0.3, 0.3).translate(0, 0.3, 0), uv = g.attributes.uv; // 用方块真实贴图（和第一人称一样），不用背包图标——图标是带黑描边的小方块图
       for (let i = 0; i < 24; i++) uv.setX(i, (BLOCKS[id].tiles[i >> 2 === 2 ? 0 : i >> 2 === 3 ? 2 : 1] + 0.01 + uv.getX(i) * 0.98) / ATLAS_TILES);
-      return new THREE.Mesh(g, heldMat); }, get held() { return selectedItem(); }, get back() { return onBack(); }, skinFor, setItemSkin(id, skin) { if (!WeaponSkins?.list.some(s => s.id === skin) || skin === 'default' || skinFor(id) === skin) return; itemSkin[id] = skin; delete icons[id]; if (selectedItem() === id) heldId = -1; renderBar(); if (bagOpen) renderBag(); saveSoon(); }, get sheathAt() { return sheathAt; }, setBlock, setBlocks, strikeMob(m, d, dx, dz) { const loot = strike(m, d, dx, dz); if (loot) takeLoot(loot, m.type.sad, { x: m.x, y: m.y, z: m.z }); }, give, renderBar, renderBag, icon, // debug：页面不渲染时也能手动驱动一帧、指定刷怪，供测试用
+      return new THREE.Mesh(g, heldMat); }, get held() { return selectedItem(); }, get back() { return onBack(); }, skinFor, setItemSkin(id, skin) { if (!WeaponSkins?.list.some(s => s.id === skin) || skin === 'default' || skinFor(id) === skin) return; itemSkin[id] = skin; delete icons[id]; if (selectedItem() === id) heldId = -1; renderBar(); if (bagOpen) renderBag(); saveSoon(); }, get sheathAt() { return sheathAt; }, setBlock, setBlocks, strikeMob(m, d, dx, dz, environmental=false) { const loot = strike(m, d, dx, dz,environmental?null:p); if (loot) takeLoot(loot, m.type.sad, { x: m.x, y: m.y, z: m.z }); }, give, renderBar, renderBag, icon, // debug：页面不渲染时也能手动驱动一帧、指定刷怪，供测试用
     cityEffects, cityRecipes:RECIPES, eatFood, get satiety(){return hunger.value;},
-    heal(n) { hp = Math.min(MAXHP, hp + n); renderHP(); }, get time() { return time; }, set time(v) { time = v; schedule(); }, get yaw() { return yaw; }, get pitch() { return pitch; },
-    scoop(fill, at) { scoop = SCOOP; scoopFill = !!fill; if (at) miningFX.emit({ x: at[0], y: at[1], z: at[2], n: [0, 1, 0] }, WATER, 8, false); }, // farm.js 的桶：装水 / 倒水时手上做个动作，水面溅起水花
-    world, lighting, p, meshes, renderer, scene, get dayK() { return dayK; }, setHQ, mobs, inv, slots, equip, hurt, get hp() { return hp; }, look(y, x) { yaw = y; pitch = x; }, setTime(f) { time = f * DAY; schedule(); }, get fps() { return fps; } }; // 调试用
+    heal(n) { hp = Math.min(MAXHP, hp + n); renderHP(); }, get time() { return time; }, set time(v) { setWorldTime(v); schedule(); }, get yaw() { return yaw; }, get pitch() { return pitch; },
+    scoop(fill, at, fluid=WATER) { scoop = SCOOP; scoopFill = !!fill; if (at) miningFX.emit({ x: at[0], y: at[1], z: at[2], n: [0, 1, 0] }, fluid, 8, false); }, // farm.js 的桶：装水 / 倒水时手上做个动作，水面溅起水花
+    world, lighting, p, meshes, renderer, scene, get dayK() { return dayK; }, setHQ, mobs, inv, slots, equip, hurt, get hp() { return hp; }, look(y, x) { yaw = y; pitch = x; }, setTime(f) { setWorldTime(f * DAY); schedule(); }, get fps() { return fps; } }; // 调试用
 })();

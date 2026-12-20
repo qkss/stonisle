@@ -2,6 +2,103 @@
 
 ## 2026-11-28
 
+### Flying enemy counterplay
+- Held torches and equipped iron-or-better helmets deter unprovoked flying enemies, including dive attacks.
+- Flying enemies retaliate against the player who attacked them; environmental and guard damage does not provoke retaliation against the host.
+- Iron, alloy and storm-crown headgear reduce flying damage by an additional 80%, including retaliation; sync helmet protection for multiplayer guests.
+
+### Bucket collection from flowing water
+- Allow buckets to collect visible flowing water when the targeting ray cannot reach its source; retain source preference, wall occlusion and liquid-surface checks. Lava still requires an iron bucket and a source cell.
+
+### Glass highlight control
+- Stop glass highlights from increasing pane opacity, remove duplicate specular contribution, and softly bound glints under overlapping lights.
+- Reduce exaggerated window-frame sky and sun reflections without dimming torch or room lighting.
+
+### Open-faced iron helmet
+- Replace the iron helmet’s flat cap/plate shape with a faceted dome, rim, temple guards and rear skirt, shared by inventory icons and worn avatars while leaving the face visible.
+
+### Mineral items and repeat crafting
+- Ore mining now drops separate coal, raw metal, and gemstone items with distinct shared item models and icons instead of placeable ore blocks.
+- Use mineral icons in inventory, hotbar, furnace, and recipe ingredients, including legacy ore stacks; preserve legacy recipe and fuel compatibility.
+- Allow crafting additional owned tools and weapons whenever ingredients are sufficient.
+
+### Loose thatch edges and balanced torch lighting
+- Add gently irregular thatch surfaces and bent triangular straw bundles on exposed faces, merged into chunk geometry with reduced detail on lower quality settings.
+- Lower held/mounted torch direct intensity and preserve readable back-facing texture with restrained local fill; use pale warm hand lighting with an accumulation cap.
+- Add four freely switchable inspection positions around an isolated thatch block in the temporary cave preview.
+
+### Cave back-facing surfaces
+- Add a restrained, distance-attenuated point-light bounce approximation to lit block materials, preserving texture on back-facing cave surfaces without raising global ambient light or adding lights.
+- Seal the thatch test chamber against external water and keep the mounted torch behind the viewed surface to exercise back-lighting while empty-handed.
+
+### Torch halo interaction fix
+- Exclude decorative torch halo sprites from interaction raycasts, preventing a missing-camera exception from interrupting cave rendering when a mounted torch loads.
+
+### Torch radiance and open straw bundles
+- Give shared held/mounted torch flames a brighter inner core and a small depth-tested additive halo without increasing world-light intensity or full-screen bloom.
+- Add narrow alpha gaps and frayed edges to natural thatch, rendering surfaces behind the cutouts while retaining solid collision and roof shading.
+- Add a temporary night-cave preview via `torchThatchReview=1`.
+
+### High-quality natural material clarity
+- Restore original color-map coordinates for blocks instead of displacing/clamping them using luminance-derived height. Remove inferred surface normals from ordinary blocks while preserving the glass frame finish.
+- Limit excessive diffuse illumination before it washes out coal and rock texture; retain torch intensity and range.
+- Reduce bloom spill and add a shared cave comparison for stone, coal ore and amethyst.
+
+### Cave torch visibility
+- Use pale warm-white torch lighting without reducing intensity or range; soften dry-stone normals and highlights while preserving crystal and metal finishes.
+- Strengthen held and mounted torch illumination with an 18-block soft falloff, retaining texture detail under overlapping lights.
+- Prioritize nearby torches within the existing four placed-light slots; keep mounted emitters clear of their supporting wall.
+- Add a low-altitude enclosed cave preview and regression coverage for light selection and tall cave roofs.
+
+### Alpine snow peaks
+- Add taller, steeper northern snow peaks for generation version 4 and extend the world height to 224 blocks.
+- Restrict newly generated hundred-year and older snow lotus to summit areas at elevation 150 or higher.
+- Extend fluid, torch and server block validation to the expanded height; add summit generation regression checks.
+
+
+### Fluid surface height
+- Preserve flow-level height at exposed falling edges instead of raising them above their source. Keep full-height continuity below water columns.
+- Extend fluid simulation and saved flow restoration to the world’s 96-block height, including airborne test platforms.
+- Validate cliff edges, waterfall continuity, high-altitude spread and save restoration.
+
+### Bucket carrying pose
+- Use an upright, top-of-handle mount in third person and damp walking swing; buckets no longer inherit the generic tool tilt.
+- Fold the first-person thumb against the index finger for bucket grips.
+- Add a palm-down horizontal grip for empty, water and lava buckets, aligning the handle with the fist and moving its sides away from the forearm.
+
+### Lava bank seams
+- Keep neighboring solid faces visible beside lowered lava and above its surface, preventing holes at banks.
+- Use stable liquid triangulation independent of ambient occlusion. Verify bank walls, ceilings and cross-chunk seams.
+
+### Campfire icon and lava contact feedback
+- Render crossed logs and layered flames through the shared campfire icon/model renderer for consistent bag and crafting icons.
+- Add sustained burn audio and screen-edge flames, with brief afterburn and water extinguishing.
+- Use finer orange-red droplets that cool to dark red before fading, with a slender liquid silhouette.
+- Emit small glowing molten droplets at the contact surface on burn ticks; droplets arc, shrink and fade, capped at 32 active particles without extra timers or lights.
+
+### Minimal furnace interface
+- Expand materials to four slots (2×2), queue different ores automatically, and combine same-material stacks for batch recipes. Preserve legacy furnace contents.
+- Keep material, fuel and output slots with a simple progress indicator; remove recipe instructions, batch descriptions, transfer-quantity switches and the separate collect button.
+- Deposit stacks directly, start smelting automatically when inputs are ready, and collect by tapping the output slot. Verified automatic production and collection in mobile landscape.
+
+### Filled buckets and creature damage feedback
+- Add iron lava buckets (item 839): collect lava with an iron bucket, pour the correct fluid and return the empty iron bucket. Wooden buckets remain water-only.
+- Show blue reflective water or dark molten-red lava with cooling islands and glowing orange seams inside held buckets. Adjust first-person size and carrying angle so the liquid is visible; empty buckets show their interior again.
+- Add short synthesized bite/crunch effects and a fading double pulse along both screen edges for creature hits, including host-forwarded hits on guests. Falling and starvation do not play bite audio.
+- Add isolated bucket interaction and damage preview controls; cover fill/pour transitions and blocked destinations with regression checks.
+
+### Mobile target interaction
+- Prioritize doors, chests and other home interactions before held-tool dropping or item use. Canvas taps never drop held tools; use the dedicated Drop button.
+- Allow short taps on both halves of the canvas while preserving joystick movement and look dragging; cancel and capture-loss events never trigger interactions.
+
+### Multiplayer chest transfers
+- Enable visiting players to deposit, withdraw, split and drag chest stacks instead of treating guest chest panels as read-only.
+- Use session-local operation IDs compatible with plain HTTP LAN clients, without requiring secure-context `crypto.randomUUID()`.
+- Serialize host and guest chest transfers on the server with replay-safe operation receipts, current slot snapshots and session/version checks. Stale whole-home updates cannot overwrite newer chest contents; reserve deposits until the server confirms the accepted amount.
+- Synchronize chest slots to open panels and late joiners, and pack chest contents through the same atomic path when mining online.
+- Keep outbound world edits queued in batches of 500 to match the server limit, preventing large builds from silently dropping their final updates.
+- Validation: guest deposit/withdraw, half-stack moves, concurrent claims, lost-response retries, stale snapshots, distance checks and mining protocol tests pass. Existing cargo/drop network regressions pass. In a separate guest browser, deposited 16 iron ore, withdrew half (8), then withdrew the remaining 8 with no quantity change.
+
 ### Repository and design archive
 - Restore the local working copy's connection to `qkss/stonisle` and retain the existing Git history and GitHub Pages `.nojekyll` marker.
 - Archive the existing character concept art, Chang'e V1 backup, V2 texture/model studies and gameplay preview captures under `design/` and `previews/`. These are historical design references, not new runtime assets; older standalone preview HTML may reference paths from before the source-directory restructure.
@@ -165,3 +262,24 @@
 - 退出观察时若处于实体内部，寻找安全空位；正常行走增加植物碰撞，高株植物上部也参与检测。
 - 植物测试场显示当前模式与快捷键，输入框内 Ctrl+V 保留粘贴功能。
 - 验证：observer-walking 与 forest-spacing 回归通过。
+
+### Campfire fuel inventory
+- Campfires open a shared-style bag/fuel panel via right click, F, or mobile interaction. Eight fuel slots in two rows accept combustible materials and ignite automatically, consuming one item per burn cycle.
+- Supports withdrawing, half-stack actions and dragging; mining returns unused fuel. Guest editing remains host-only.
+- Verified preview deposit of eight logs consumes one and stores seven; withdrawing returns exactly seven. Fuel queue and empty-fuel tests pass.
+
+### Bucket source targeting
+- Empty buckets skip flowing water to target the source within reach, respecting solid occlusion and liquid height. Targeting and bucket swap regression checks pass.
+
+### Held torch close-face lighting
+- Keep the held emitter closer to the viewer, with wider lateral clearance, so the model does not carry the light past nearby block faces.
+- Restore the hand fill light position assignment previously swallowed by an inline comment.
+- Added a night stone-wall preview. Verified held illumination at normal and close distances; lighting and placed-torch checks pass.
+
+### 远方古老森林
+- 第 5 版地形新增黑暗森林、侏罗纪森林；最近区域距新手村超过 2000 格，旧存档未改动区块自动使用新规则，已编辑区块保留原生成版本。
+- 黑暗森林增加参天巨树与中心区域剑齿虎、棕熊、巨蟒；侏罗纪森林增加三角龙、迅猛龙、霸王龙、雷龙、副栉龙及远古蕨、苏铁、木贼。
+- 巨兽昼夜存在，每位玩家附近最多 4 只；植食恐龙不主动攻击，受攻击后反击。巨型食肉兽拥有高生命与高伤害。
+- 新增隔离预览：`?preview=materials&ancientReview=dark`，可切换两类森林，不写入玩家存档。
+
+- 巨兽追加 1.65–2.8 倍体型：霸王龙约 10 格高、雷龙约 16 格高；同步放大碰撞范围和攻击距离。巨树改为 38–51 格主干（黑暗森林），双层宽树冠及更密林下植物，中心保留活动空地。

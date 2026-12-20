@@ -34,12 +34,30 @@
       m.position.set(x, y, z); game.scene.add(m); fx.push({ m, t: 0, life: 0.7 + Math.random() * 0.5, v: [Math.cos(a) * s, up * s, Math.sin(a) * s] });
     }
   }
+  // Small molten droplets share the existing effect loop; no per-hit timers or lights.
+  function lavaSplash(x, y, z) {
+    const count = Math.min(12, 32 - fx.filter(e => e.lava).length);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, speed = .5 + Math.random() * 1.3;
+      const m = new THREE.Mesh(new THREE.SphereGeometry(.008 + Math.random() * .012, 6, 4),
+        new THREE.MeshBasicMaterial({ color: [0xff5915, 0xf0380c, 0xd92408][i % 3], transparent: true, depthWrite: false }));
+      m.position.set(x + Math.cos(a) * .17, y + .03, z + Math.sin(a) * .17);
+      m.scale.set(1, 1.6, 1); game.scene.add(m);
+      fx.push({ m, lava: true, hot: m.material.color.clone(), cold: new THREE.Color(0x351008), t: 0, life: .45 + Math.random() * .25, v: [Math.cos(a) * speed, 2 + Math.random() * 2, Math.sin(a) * speed] });
+    }
+  }
   function tickFx(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
       const e = fx[i]; e.t += dt; const k = e.t / e.life;
       if (k >= 1) { game.scene.remove(e.m); e.m.geometry.dispose(); e.m.material.dispose(); fx.splice(i, 1); continue; }
       if (e.grow) { e.m.scale.setScalar(0.3 + e.grow * Math.sqrt(k)); e.m.material.opacity = 0.9 * (1 - k); continue; }
-      e.v[1] -= 20 * dt; e.m.position.x += e.v[0] * dt; e.m.position.y += e.v[1] * dt; e.m.position.z += e.v[2] * dt; e.m.rotation.x += dt * 8;
+      if (e.lava) {
+        e.m.material.color.copy(e.hot).lerp(e.cold, Math.pow(k, .65));
+        e.m.material.opacity = 1 - k * k;
+        const size = 1 - k * .65;
+        e.m.scale.set(size * .8, size * (1.5 - k * .5), size * .8);
+      }
+      e.v[1] -= (e.lava ? 11 : 20) * dt; e.m.position.x += e.v[0] * dt; e.m.position.y += e.v[1] * dt; e.m.position.z += e.v[2] * dt; e.m.rotation.x += dt * 8;
     }
   }
 
@@ -104,15 +122,32 @@
   }
 
   // —— 岩浆：人和动物碰到就一直掉血（离开后还要烫一小会儿）——
-  let burnT = 0, burnClock = 0, mobClock = 0;
-  const inLava = (x, y, z) => game.world.get(Math.floor(x), Math.floor(y), Math.floor(z)) === LAVA;
+  let burnT = 0, burnClock = BURN_EVERY, mobClock = 0;
+  const burnOverlay=document.createElement('div');burnOverlay.id='lavaBurn';burnOverlay.setAttribute('aria-hidden','true');
+  for(let i=0;i<12;i++){const flame=document.createElement('i');flame.style.setProperty('--i',i);burnOverlay.append(flame);}document.body.append(burnOverlay);
+  const burnStyle=document.createElement('style');burnStyle.textContent=`
+  #lavaBurn{position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .25s;background:linear-gradient(0deg,#e74b1855,transparent 32%),linear-gradient(90deg,#d8481733,transparent 18%,transparent 82%,#d8481733)}
+  #lavaBurn i{position:absolute;bottom:-7vh;left:calc(var(--i)*9% - 4%);width:12%;height:22vh;max-height:180px;border-radius:80% 20% 60% 40%;background:radial-gradient(ellipse at 50% 90%,#fff0a4aa 0%,#ffb62b99 18%,#ee551466 45%,transparent 70%);transform-origin:50% 100%;animation:lavaFlame 1.1s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.17s);animation-play-state:paused}
+  #lavaBurn.active i{animation-play-state:running}@keyframes lavaFlame{from{transform:translateY(2vh) rotate(-9deg) scale(.8,.7);opacity:.5}to{transform:translateY(-1vh) rotate(8deg) scale(1.1,1.2);opacity:1}}
+  @media(prefers-reduced-motion:reduce){#lavaBurn i{animation:none}}
+  `;document.head.append(burnStyle);
+  const inLava = (x, y, z) => {const bx=Math.floor(x),by=Math.floor(y),bz=Math.floor(z);return game.world.get(bx,by,bz)===LAVA&&y<by+(game.world.lava?.height(bx,by,bz)??1);};
   function tickLava(dt) {
-    const p = game.p;
-    if (game.playing && !game.dead && (inLava(p.x, p.y + 0.1, p.z) || inLava(p.x, p.y + 1, p.z))) burnT = 1.5;
-    if (burnT > 0) { burnT -= dt; if ((burnClock += dt) >= BURN_EVERY) { burnClock = 0; if (!game.dead) game.hurt(2, true); } } else burnClock = BURN_EVERY; // 一踩进去马上烫一下
+    const p = game.p,canBurn=game.playing&&!document.hidden&&!game.dead&&!game.observerMode&&!free();
+    let contact=false, splashAt=null;
+    if(canBurn)for(const dx of [-.25,0,.25])for(const dz of [-.25,0,.25])for(const dy of [.1,.8,1.5])if(inLava(p.x+dx,p.y+dy,p.z+dz)){
+      contact=true;
+      if(!splashAt){const x=p.x+dx,z=p.z+dz,by=Math.floor(p.y+dy);splashAt=[x,by+(game.world.lava?.height(Math.floor(x),by,Math.floor(z))??1),z];}
+    }
+    const wet=game.world.get(Math.floor(p.x),Math.floor(p.y+.5),Math.floor(p.z))===Core.WATER;
+    if(!canBurn||wet){burnT=0;burnClock=BURN_EVERY;}
+    else if(contact)burnT=1.5;
+    if(burnT>0){burnT=Math.max(0,burnT-dt);if((burnClock+=dt)>=BURN_EVERY){burnClock=0;game.hurt(2,true);window.CombatAudio?.burn();if(splashAt)lavaSplash(...splashAt);}}
+    else burnClock=BURN_EVERY;
+    burnOverlay.classList.toggle('active',burnT>0);burnOverlay.style.opacity=burnT>0?String(Math.min(.85,burnT/1.5)):0;
     if ((mobClock += dt) < BURN_EVERY || (window.Net && Net.guest)) return; // 访客那边的动物是主机算的
     mobClock = 0;
-    for (const m of game.mobs) if (m.hp > 0 && (inLava(m.x, m.y + 0.2, m.z) || inLava(m.x, m.y + 0.8, m.z))) game.strikeMob(m, 3, 0, 0);
+    for (const m of game.mobs) if (m.hp > 0 && (inLava(m.x, m.y + 0.2, m.z) || inLava(m.x, m.y + 0.8, m.z))) game.strikeMob(m, 3, 0, 0, true);
   }
 
   function use(h, id) {

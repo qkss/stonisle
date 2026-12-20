@@ -15,7 +15,7 @@ window.Home = (() => {
   const visiting=window.Net&&Net.guest;
   if(visiting)st={...(Net.state.home||{})};
   st.grow=st.grow||{};st.leaves=st.leaves||0;st.chests=st.chests||{};st.signs=st.signs||{};
-  const save=()=>{let ok;if(homePreview)return;if(!visiting){try{localStorage.setItem(homeKey,JSON.stringify(st));}catch(e){}ok=game.saveNow();}if(window.Net)Net.home({signs:st.signs,chests:st.chests});return ok;}; // 返回存档结果；没存（预览/做客）就是 undefined
+  const save=()=>{let ok;if(homePreview)return;if(!visiting){try{localStorage.setItem(homeKey,JSON.stringify(st));}catch(e){}ok=game.saveNow();}if(window.Net)Net.home({signs:st.signs,chests:st.chests,chestSlots:st.chestSlots});return ok;}; // 返回存档结果；没存（预览/做客）就是 undefined
   function seedChest(c,items,token){
     if(visiting)return false;st.seeded ||= {};if(st.seeded[token])return false;
     const k=key(c);st.chests[k] ||= {};for(const [id,n] of Object.entries(items))st.chests[k][id]=(st.chests[k][id]||0)+n;
@@ -83,8 +83,7 @@ window.Home = (() => {
     return high ? w.doorR + k : b + 2;
   }
   // 对着方块右键（h = 准星所指，id = 手里的物品）。返回 true 表示这次右键已经处理了，游戏不要再按普通方块去放
-  function use(h, id) {
-    if(window.TreeFarming?.plant(h,id))return true;
+  function interact(h) {
     if (h) {
       const b = get(h.x, h.y, h.z);
       if (isDoor(b)) { // 开 / 关：上下两格一起换
@@ -93,6 +92,7 @@ window.Home = (() => {
         for (const oy of [1, -1]) if (get(h.x, h.y + oy, h.z) === b) { game.setBlock(h.x, h.y + oy, h.z, to); break; }
         return true;
       }
+      if (b === 179) return !!window.Farm?.openFire(h);
       if (isBed(b)) { sleep(h); return true; }
       if (Core.isChest(b)) { openChest(h); return true; }
       if (isSign(b)) { write(key(h)); return true; }                                   // 再右键可以改字
@@ -102,6 +102,11 @@ window.Home = (() => {
         return true;
       }
     }
+    return false;
+  }
+  function use(h, id) {
+    if(interact(h))return true;
+    if(window.TreeFarming?.plant(h,id))return true;
     if (FOOD[id]) { game.eatFood(id); return true; } // Shared satiety and health rules.
 
     if (!h || !(game.inv[id] > 0) || !(h.n[0] || h.n[1] || h.n[2])) return false;
@@ -178,7 +183,7 @@ window.Home = (() => {
     if (Core.isChest(id)) { // 箱子里的东西全部回到背包，不丢
       const box = st.chests[key(h)] || {};
       for (const i in box) game.give(+i, box[i]);
-      delete st.chests[key(h)]; save(); return id;
+      delete st.chests[key(h)];if(st.chestSlots)delete st.chestSlots[key(h)];save();return id;
     }
     if (id === LEAF) { if (++st.leaves % 8 === 0) game.give(SAPLING); save(); }      // 每挖满 8 片树叶给 1 棵树苗（不是随机）
     return id;
@@ -226,32 +231,67 @@ window.Home = (() => {
     return text;
   }
 
-  // —— 箱子：打开的是箱子自己的界面——上面是箱子的 27 格，下面是你的背包；角色和合成两栏收起来。
-  // 点背包里的东西放进箱子，点箱子里的东西拿回背包（整叠移动）。暂停、放开鼠标、关闭仍然借用背包面板那一套。
-  // ponytail: 箱子里按“物品 → 数量”记，27 格就是最多 27 种物品，每种不限数量；要做成一格一叠再改存法。
+  // Each physical chest retains 27 slots. Merging only combines the view, so
+  // splitting a large chest never migrates or discards another member's items.
   const SLOTS = 27;
-  let chestKey = null;
-  let chestRoot=null,chestBag=null;
-  function chestSlots(){st.chestSlots ||= {};return st.chestSlots[chestKey];}
-  function flushChest(){if(!chestKey)return;const items={};for(const v of chestSlots())if(v)items[v.id]=(items[v.id]||0)+v.n;st.chests[chestKey]=items;save();game.renderBar();drawChest();}
-  function insertChest(index,id,n,exclude=-1){if(!chestKey||visiting)return 0;return ContainerTransfer.insert(chestSlots(),id,n,{size:SLOTS,target:index,exclude});}
+  let chestKey = null, chestKeys=[], chestView=[];
+  let chestRoot=null,chestBag=null,chestPending=false,chestDirty=false;
+  const chestOnline=()=>!!window.Net?.connected;
+  const chestAllowed=()=>!chestPending&&(!visiting||chestOnline())&&(!chestKey||groupKeys().join('|')===chestKeys.join('|'));
+  function syncHome(d){
+    if(d.chestSession===st.chestSession&&d.chestVersion!==undefined&&d.chestVersion<(st.chestVersion||0))return;
+    st.signs=d.signs||{};st.chests=d.chests||{};st.chestSlots=d.chestSlots||{};st.chestSession=d.chestSession;st.chestVersion=d.chestVersion||0;lastRead='';
+    if(chestKey&&!Core.isChest(get(...chestKey.split(',').map(Number))))closeChest();
+    if(chestKey){rebuildChestView();chestDirty=true;if(!StationInventory.dragging){drawChest();chestDirty=false;}}
+    if(!visiting)save();
+  }
+  async function chestTransaction(action,{id,n,index=-1,target=-1}={},k=chestKey){
+    if(!k||!chestAllowed())return;
+    const spent=action==='deposit'?Math.min(n||0,game.inv[id]||0):0;
+    if(action==='deposit'&&!spent)return;
+    chestPending=true;if(spent)game.inv[id]-=spent;game.renderBar();if(chestKey)drawChest();
+    try{
+      const r=await Net.chest({key:k,action,id,n:spent||n,index,target,group:action==='pack'?undefined:chestKeys});
+      if(r.home)syncHome(r.home);
+      if(spent)game.inv[id]=(game.inv[id]||0)+spent-(r.ok?r.n:0);
+      if(r.ok)for(const v of r.items||[])game.give(v.id,v.n);
+      if(r.ok&&action==='pack'){game.give(id,1);const xyz=k.split(',').map(Number);game.world.set(...xyz,0);}
+      if(chestKey===k)$('chestNote').textContent=r.ok?(action==='read'?'点击左侧背包物品即可存入。':'已同步存取'):'操作未完成，请检查连接、距离或剩余空间';
+    }finally{chestPending=false;game.renderBar();game.saveNow();if(chestKey)drawChest();}
+  }
+  function mineChest(h){if(!Core.isChest(get(h.x,h.y,h.z))||(!chestOnline()&&!visiting))return false;if(chestAllowed())chestTransaction('pack',{id:get(h.x,h.y,h.z)},key(h));return true;}
+
+  function groupKeys(){return chestKey?Core.chestGroup(get,...chestKey.split(',').map(Number)).keys:[];}
+  function rebuildChestView(){
+    chestKeys=groupKeys();st.chestSlots ||= {};
+    for(const k of chestKeys){
+      st.chests[k] ||= {};const saved=st.chestSlots[k],total={};
+      for(const v of saved||[])if(v)total[v.id]=(total[v.id]||0)+v.n;
+      const items=st.chests[k];
+      if(!saved||Object.keys({...total,...items}).some(id=>(total[id]||0)!==(items[id]||0)))st.chestSlots[k]=Array.from({length:SLOTS},(_,i)=>{const id=Object.keys(items)[i];return id?{id:+id,n:items[id]}:null;});
+    }
+    chestView=chestKeys.flatMap(k=>st.chestSlots[k].map(v=>v?{...v}:null));
+  }
+  function chestSlots(){return chestView;}
+  function flushChest(){if(!chestKey)return;chestKeys.forEach((k,j)=>{const slots=chestView.slice(j*SLOTS,(j+1)*SLOTS),items={};for(const v of slots)if(v)items[v.id]=(items[v.id]||0)+v.n;st.chestSlots[k]=slots;st.chests[k]=items;});save();game.renderBar();drawChest();}
+  function insertChest(index,id,n,exclude=-1){if(!chestKey||!chestAllowed())return 0;return ContainerTransfer.insert(chestSlots(),id,n,{target:index,exclude});}
 
   function initChest(){if(chestRoot)return;chestRoot=document.createElement('div');chestRoot.id='chestOverlay';chestRoot.hidden=true;
     chestRoot.innerHTML='<section role="dialog" aria-modal="true" aria-label="箱子与背包"><button class="station-close" aria-label="关闭箱子">×</button><div class="station-layout"><div class="station-controls"><h2>箱子</h2><p id="chestHint">点击背包存入，点击箱子物品取回。</p><div id="chestGrid" aria-label="箱子物品格"></div><p id="chestNote" role="status"></p></div></div></section>';
     document.body.append(chestRoot);const layout=chestRoot.querySelector('.station-layout'),controls=layout.firstElementChild;
-    chestBag=StationInventory.create(layout,{accept:()=>!visiting,onSelect:(id,amount)=>{if(!chestKey||visiting)return;const moved=insertChest(-1,id,Math.min(game.inv[id]||0,amount??Infinity));game.inv[id]-=moved;$('chestNote').textContent=moved?'已存入 '+Lang.display(id)+' × '+moved:'箱子已满';flushChest();}});layout.append(controls);
+    chestBag=StationInventory.create(layout,{accept:chestAllowed,onSelect:(id,amount)=>{if(!chestKey||!chestAllowed())return;if(chestOnline()){chestTransaction('deposit',{id,n:amount??game.inv[id]});return;}const moved=insertChest(-1,id,Math.min(game.inv[id]||0,amount??Infinity));game.inv[id]-=moved;$('chestNote').textContent=moved?'已存入 '+Lang.display(id)+' × '+moved:'箱子已满';flushChest();}});layout.append(controls);
     chestRoot.querySelector('.station-close').onclick=closeChest;
     chestRoot.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'||e.code==='KeyE'){e.preventDefault();closeChest();}if(e.code==='Tab'){const nodes=[...chestRoot.querySelectorAll('button:not(:disabled)')],first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
   }
-  function drawChest(){if(!chestKey)return;const slots=chestSlots();chestBag.render();$('chestHint').textContent=slots.filter(Boolean).length+' / '+SLOTS+' 格';$('chestGrid').replaceChildren();
-    for(let i=0;i<SLOTS;i++){const v=slots[i],b=document.createElement('button');b.className='station-item';b.type='button';b.setAttribute('aria-label','箱子格 '+(i+1)+'：'+(v?Lang.display(v.id)+' × '+v.n:'空'));if(v){const img=document.createElement('img'),n=document.createElement('b');img.src=game.icon(v.id);img.alt='';n.textContent=v.n;b.append(img,n);}b.disabled=visiting;
-      StationInventory.bindStack(b,half=>{const v=slots[i];if(!chestKey||visiting||!v)return;const n=half?Math.ceil(v.n/2):v.n;game.give(v.id,n);v.n-=n;if(!v.n)slots[i]=null;flushChest();},{kind:'chest',index:i,get:()=>chestKey&&!visiting?slots[i]:null,remove:n=>{slots[i].n-=n;if(!slots[i].n)slots[i]=null;},refresh:flushChest});
-      StationInventory.dropTarget(b,(id,n,src)=>{if(src.kind==='chest'&&src.index===i)return 0;const accepted=insertChest(i,id,n,src.kind==='chest'?src.index:-1);if(accepted)setTimeout(flushChest,0);return accepted;});$('chestGrid').append(b);
+  function drawChest(){if(!chestKey)return;const slots=chestSlots(),groupStamp=chestKeys.join('|');chestBag.render();chestRoot.querySelector('h2').textContent=chestKeys.length===4?'大箱子 · 2×2':chestKeys.length===2?'大箱子 · 2×1':'箱子';$('chestHint').textContent=slots.filter(Boolean).length+' / '+slots.length+' 格';$('chestGrid').replaceChildren();
+    for(let i=0;i<slots.length;i++){const v=slots[i],b=document.createElement('button');b.className='station-item';b.type='button';b.setAttribute('aria-label','箱子格 '+(i+1)+'：'+(v?Lang.display(v.id)+' × '+v.n:'空'));if(v){const img=document.createElement('img'),n=document.createElement('b');img.src=game.icon(v.id);img.alt='';n.textContent=v.n;b.append(img,n);}b.disabled=!chestAllowed();
+      StationInventory.bindStack(b,half=>{const v=slots[i];if(!chestKey||!chestAllowed()||!v||groupStamp!==chestKeys.join('|'))return;const n=half?Math.ceil(v.n/2):v.n;if(chestOnline()){chestTransaction('withdraw',{id:v.id,n,index:i});return;}game.give(v.id,n);v.n-=n;if(!v.n)slots[i]=null;flushChest();},{kind:'chest',index:i,withdraw:chestOnline()?n=>{const v=chestSlots()?.[i];if(v)chestTransaction('withdraw',{id:v.id,n,index:i});}:undefined,get:()=>chestKey&&chestAllowed()&&groupStamp===chestKeys.join('|')?chestSlots()?.[i]:null,remove:n=>{slots[i].n-=n;if(!slots[i].n)slots[i]=null;},refresh:flushChest});
+      StationInventory.dropTarget(b,(id,n,src)=>{if(groupStamp!==chestKeys.join('|'))return 0;if(src.kind==='chest'&&src.index===i)return 0;if(chestOnline()){chestTransaction(src.kind==='chest'?'move':'deposit',{id,n,index:src.kind==='chest'?src.index:i,target:i});return 0;}const accepted=insertChest(i,id,n,src.kind==='chest'?src.index:-1);if(accepted)setTimeout(flushChest,0);return accepted;});$('chestGrid').append(b);
     }
   }
-  function openChest(h){window.CombatAudio?.chest?.();initChest();chestKey=key(h);st.chests[chestKey] ||= {};st.chestSlots ||= {};const saved=st.chestSlots[chestKey],total={};for(const v of saved||[])if(v)total[v.id]=(total[v.id]||0)+v.n;const items=st.chests[chestKey];if(!saved||Object.keys({...total,...items}).some(id=>(total[id]||0)!==(items[id]||0)))st.chestSlots[chestKey]=Array.from({length:SLOTS},(_,i)=>{const id=Object.keys(items)[i];return id?{id:+id,n:items[id]}:null;});chestRoot.hidden=false;game.furnaceModal(true);chestBag.reset();$('chestNote').textContent='点击左侧背包物品即可存入。';drawChest();chestRoot.querySelector('.station-close').focus();}
-  function closeChest(){if(!chestKey)return;chestKey=null;chestRoot.hidden=true;game.saveNow();game.furnaceModal(false);}
-  setInterval(()=>{if(!chestKey)return;const [x,y,z]=chestKey.split(',').map(Number);if(!Core.isChest(game.world.get(x,y,z))||Math.hypot(game.p.x-x-.5,game.p.y-y,game.p.z-z-.5)>7||game.dead)closeChest();},300);
+  function openChest(h){window.CombatAudio?.chest?.();initChest();chestKey=key(h);rebuildChestView();chestRoot.hidden=false;game.furnaceModal(true);chestBag.reset();$('chestNote').textContent='点击左侧背包物品即可存入。';drawChest();chestRoot.querySelector('.station-close').focus();if(chestOnline())chestTransaction('read');}
+  function closeChest(){if(!chestKey)return;chestKey=null;chestKeys=[];chestView=[];chestRoot.hidden=true;game.saveNow();game.furnaceModal(false);}
+  setInterval(()=>{if(!chestKey)return;if(!StationInventory.dragging&&groupKeys().join('|')!==chestKeys.join('|')){rebuildChestView();chestDirty=true;}if(chestDirty&&!StationInventory.dragging){drawChest();chestDirty=false;}const [x,y,z]=chestKey.split(',').map(Number);if(!Core.isChest(game.world.get(x,y,z))||Math.hypot(game.p.x-x-.5,game.p.y-y,game.p.z-z-.5)>7||game.dead)closeChest();},300);
 
-  return { openChest,closeChest,get chestOpened(){return !!chestKey;},get state(){return st;},seedChest,sleepCamera, get sleeping(){return !!resting;}, get sleeps() { return st.sleeps || 0; }, use, dug, spawn, label, sync(d) { st.signs = d.signs || {}; st.chests = d.chests || {}; lastRead = ''; if (!visiting) save(); } }; // sync：联机时别人改了告示牌或箱子
+  return { interact,mineChest,openChest,closeChest,get chestOpened(){return !!chestKey;},get state(){return st;},seedChest,sleepCamera, get sleeping(){return !!resting;}, get sleeps() { return st.sleeps || 0; }, use, dug, spawn, label, sync:syncHome }; // sync：联机时别人改了告示牌或箱子
 })();

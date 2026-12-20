@@ -64,7 +64,7 @@
     geo.computeVertexNormals();g.add(new THREE.Mesh(geo,softFinger));
     rounded(g,[r*1.9,r*1.75,r*1.9],points[0],softFinger);
   }
-  function slimHand(carry,shaftRadius){
+  function slimHand(carry,shaftRadius,bucketGrip=false){
     const g=new THREE.Group();
     if(carry){
       rounded(g,[.128,.035,.125],[.035,.10,.06],softSkin);
@@ -84,7 +84,7 @@
       finger(g,pts,rad);
     }
     // Thumb emerges from the palm and rests diagonally across the index finger.
-    finger(g,[[r+.030,.114,.022],[r+.025,.151,r+.014],[.025,.179,r+.022],[.003,.166,r+.020]],.013);
+    finger(g,bucketGrip?[[r+.025,.128,.018],[r+.023,.157,r+.010],[.026,.173,r+.016],[.010,.168,r+.014]]:[[r+.030,.114,.022],[r+.025,.151,r+.014],[.025,.179,r+.022],[.003,.166,r+.020]],bucketGrip?.0115:.013);
     g.userData.wristPoint=[r+.027,.085,.008];return g;
   }
 
@@ -155,8 +155,15 @@
     ARM[0].color.set(skin); ARM[1].color.set(sleeve); ARM[2].color.set(sleeve).multiplyScalar(0.8);
     if(changedShape)window.dispatchEvent(new Event('hand-style-changed'));
   }
-  window.FirstPersonHand = { paint, update, create(carry = false, shaftRadius = 0.035) {
-    if(currentStyle?.slim)return slimHand(carry,shaftRadius);
+  window.FirstPersonHand = { paint, update, create(carry = false, shaftRadius = 0.035, bucketGrip = false) {
+    if(carry==='bucket'){
+      const fist=this.create(false,shaftRadius,true),group=new THREE.Group();
+      // Rotate the shaft grip sideways around the knuckles for a horizontal bail.
+      fist.rotation.z=Math.PI/2;fist.position.set(.14,.18,0);group.add(fist);
+      group.userData.wristPoint=new THREE.Vector3(...fist.userData.wristPoint).applyAxisAngle(new THREE.Vector3(0,0,1),Math.PI/2).add(fist.position).toArray();
+      return group;
+    }
+    if(currentStyle?.slim)return slimHand(carry,shaftRadius,bucketGrip);
     const group = new THREE.Group();
     if (carry === 'side') { // 从侧面拿方块：方块在手的左边（x −.2…0、y .05….25），手掌竖着贴住方块右侧，四指从顶上扣过去，拇指压在朝镜头的那一面
       box(group, 0.036, 0.15, 0.14, 0.018, 0.13, 0, SKIN);
@@ -200,7 +207,11 @@
     }
     // Below the sword guard, opposing the index finger rather than perched on the hilt.
     const [tx,tz]=shapeAt(.201);
-    box(group,tx+.054,.027,.031,(tx+.048)/2,.198,tz+.017,SKIN2,-.12);
+    if(bucketGrip){
+      // Two short phalanges fold inward against the index finger, below the knuckle ridge.
+      box(group,.040,.025,.028,tx+.019,.166,tz+.010,SKIN2,.32);
+      box(group,.034,.023,.027,.025,.177,tz+.015,SKIN2,-.12);
+    }else box(group,tx+.054,.027,.031,(tx+.048)/2,.198,tz+.017,SKIN2,-.12);
     group.userData.wristPoint = [palmX + 0.045, 0.092, 0.015];
     return group;
   } };

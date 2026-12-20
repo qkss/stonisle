@@ -42,7 +42,7 @@
  }
  const copySurface=source=>{const m=source.clone();m.onBeforeCompile=source.onBeforeCompile;m.customProgramCacheKey=source.customProgramCacheKey;m.extensions={derivatives:true};return m;};
  const forearmSkin=copySurface(skin),forearmSleeve=copySurface(cloth),forearmCuff=copySurface(cuff);
- new THREE.TextureLoader().load('assets/characters/explorer-materials.png',atlas=>{
+ new THREE.TextureLoader().load('assets/characters/explorer-materials.jpg',atlas=>{
   const img=atlas.image,w=img.width/2,h=img.height/2;
   for(const [slot,x,y] of [[0,0,0],[1,1,0],[2,1,1],[3,0,1]]){
    const c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').drawImage(img,x*w,y*h,w,h,0,0,512,512);

@@ -5,6 +5,13 @@
   window.NaturalBlocks={tiles,
     load(){const read=file=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Natural material could not load: '+file));img.src='assets/texture-packs/natural-v1/'+file;});return loading||(loading=Promise.all([read('expansion-source.png'),read('wood-family-source.png'),read('botanical-source-v2.png'),read('stone-harvest-source.png')]).then(([a,b,c,d])=>{image=a;wood=b;botanical=c;stoneHarvest=d;}).catch(e=>{loading=null;throw e;}));},
     draw(context,size){if(!image)return;const w=image.width/6,h=image.height/5;for(const tile of tiles){const i=tile-17,x=Math.round(i%6*w),y=Math.round(Math.floor(i/6)*h),right=Math.round((i%6+1)*w),bottom=Math.round((Math.floor(i/6)+1)*h);context.drawImage(image,x,y,right-x,bottom-y,tile*size,0,size,size);}
+      // Narrow gaps between straw bundles, with a few frayed edge notches.
+      // Cut alpha only: keep the natural straw color/detail and solid collision.
+      context.save();context.beginPath();context.rect(20*size,0,size,size);context.clip();context.globalCompositeOperation='destination-out';context.fillStyle='#000';
+      for(let i=0;i<46;i++){const x=(.03+.94*Core.hash(i,4,991))*size,y=Core.hash(i,7,992)*size,w=(.009+.012*Core.hash(i,1,993))*size,h=(.04+.12*Core.hash(i,2,994))*size;
+        context.beginPath();context.moveTo(20*size+x,y);context.lineTo(20*size+x+w,y+h*.4);context.lineTo(20*size+x-w*.25,y+h);context.lineTo(20*size+x-w*.55,y+h*.45);context.closePath();context.fill();}
+      for(let i=0;i<12;i++){const x=Core.hash(i,6,995)*size;context.clearRect(20*size+x,0,Math.max(1,size*.012),size*(.012+.03*Core.hash(i,3,996)));}
+      context.restore();
       if(wood)for(let i=0;i<12;i++){const x=Math.round(i%4*wood.width/4),y=Math.round(Math.floor(i/4)*wood.height/3),r=Math.round((i%4+1)*wood.width/4),b=Math.round((Math.floor(i/4)+1)*wood.height/3);context.drawImage(wood,x,y,r-x,b-y,(49+i)*size,0,size,size);}
       // Shared natural surfaces for world blocks, held models and inventory icons.
       if(stoneHarvest)[64,65,66,67,68,70,71,72,73].forEach((tile,i)=>{

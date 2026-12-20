@@ -74,3 +74,27 @@ test('rough stone retains weak highlights while amethyst keeps its separate fini
   assert.equal(data[3], 255, 'stone keeps height/parallax');
   assert.equal(data[8 * 4 + 3], 255, 'crystal keeps height/parallax');
 });
+
+
+test('high quality samples original albedo UVs without inferred height displacement', () => {
+  const material = blockMaterial({}, 3);
+  const shader = {fragmentShader:'#include <map_fragment>\n#include <lights_fragment_end>'};
+  material.onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.includes('#include <map_fragment>'));
+  assert.ok(!shader.fragmentShader.includes('POM_UV'));
+  assert.ok(!shader.fragmentShader.includes('pomDepth'));
+  assert.ok(shader.fragmentShader.includes('diffuseColor.rgb * blockIrradiance'));
+});
+
+test('glass highlights cannot increase opacity or accumulate twice', () => {
+  const m=ctx.window.Realism.glassPane();
+  const shader={fragmentShader:'gl_FragColor = vec4( outgoingLight, diffuseColor.a );'};
+  m.onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.includes('vec4(outgoingLight, .055 + fres * .20)'));
+  assert.ok(!shader.fragmentShader.includes('outgoingLight * .25'));
+  for(const light of [0,1,10,100]){
+    const glint=.22*(1-Math.exp(-light/.22));
+    assert.ok(glint>=0 && glint<=.22);
+  }
+  assert.ok(m.specular<0x404040);
+});
