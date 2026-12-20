@@ -37,6 +37,7 @@
   { // 传送：?goto=龙宫（城名里的任意几个字都行，dragon 也行）→ 站到那座城中轴大道上、朝着正殿；用完把参数去掉，刷新不会再传
     const q=new URLSearchParams(location.search),to=q.get('goto'),s=to&&exploration?.sites?.find(t=>t.name.includes(to)||(to==='dragon'&&t.name==='东海龙宫'));
     if(s){save.pos=[s.x+.5,(s.base||30)+1,s.z+60,0,.05];q.delete('goto');history.replaceState(null,'',location.pathname+(q.size?'?'+q:''));}
+    else if(to==='home'||to==='出生点'){delete save.pos;q.delete('goto');history.replaceState(null,'',location.pathname+(q.size?'?'+q:''));} // ?goto=home：回到出生点（迷路或卡住时用）
   }
   if(exploration&&exploration.version<2){
    const old=exploration.sites.find(s=>s.blueprint===296);let touched=false;
@@ -185,7 +186,7 @@
   const cityEffects=new CityCrafts.Effects(save.cityEffects);
   let survivalSaveT=0,survivalDisplay=-1;
   const armor = () => equip.reduce((a, id) => a + (id ? ARMOR[id][1] : 0), 0);
-  const recipeChinese={...NAMES,466:'岩浆晶核',16:'木镐',17:'木斧',18:'木铲',19:'钻镐',27:'长矛',28:'岩心镐',29:'黑曜剑',33:'黏土',34:'蝎壳',35:'藤条',36:'獠牙',37:'影毛',38:'蝠翼',39:'黑羽',46:'蝎壳靴',47:'夜行斗篷',48:'滑翔披风',49:'羽毛笔',106:'木桶',108:'铁桶',110:'荧粉',111:'霜晶',113:'水母胶',114:'蟹壳',120:'蟹壳盔',121:'草帽',122:'草编衣',123:'草编裤',124:'草鞋',125:'皮裤',126:'铁护腿',127:'合金头盔',128:'合金护甲',129:'合金护腿',130:'合金锭',131:'合金靴',132:'白绒',133:'虫牙',134:'岩心',135:'黑曜石晶核',136:'鳗皮',137:'潮鳞',138:'沙鹫羽',139:'风羽',140:'影膜',141:'风暴羽',142:'雪行靴',146:'潜水衣',147:'潮鳞甲',148:'长翼披风',149:'风行靴',150:'影行斗篷',151:'风暴冠',153:'木剑',261:'弓',262:'弩',263:'猎枪',264:'箭',265:'弹丸',266:'弓弦',267:'火药',290:'手雷',291:'铁锭',292:'金锭',293:'猎枪制作图纸',294:'飞行背包图纸',295:'发电机图纸',296:'马车图纸',297:'金币',298:'铸币机图纸',299:'铸币机',300:'变色油墨',301:'精选云母片',302:'氧化铁颜料',303:'精制树脂'};
+  const recipeChinese={...NAMES,466:'岩浆晶核',467:'量子传送门',16:'木镐',17:'木斧',18:'木铲',19:'钻镐',27:'长矛',28:'岩心镐',29:'黑曜剑',33:'黏土',34:'蝎壳',35:'藤条',36:'獠牙',37:'影毛',38:'蝠翼',39:'黑羽',46:'蝎壳靴',47:'夜行斗篷',48:'滑翔披风',49:'羽毛笔',106:'木桶',108:'铁桶',110:'荧粉',111:'霜晶',113:'水母胶',114:'蟹壳',120:'蟹壳盔',121:'草帽',122:'草编衣',123:'草编裤',124:'草鞋',125:'皮裤',126:'铁护腿',127:'合金头盔',128:'合金护甲',129:'合金护腿',130:'合金锭',131:'合金靴',132:'白绒',133:'虫牙',134:'岩心',135:'黑曜石晶核',136:'鳗皮',137:'潮鳞',138:'沙鹫羽',139:'风羽',140:'影膜',141:'风暴羽',142:'雪行靴',146:'潜水衣',147:'潮鳞甲',148:'长翼披风',149:'风行靴',150:'影行斗篷',151:'风暴冠',153:'木剑',261:'弓',262:'弩',263:'猎枪',264:'箭',265:'弹丸',266:'弓弦',267:'火药',290:'手雷',291:'铁锭',292:'金锭',293:'猎枪制作图纸',294:'飞行背包图纸',295:'发电机图纸',296:'马车图纸',297:'金币',298:'铸币机图纸',299:'铸币机',300:'变色油墨',301:'精选云母片',302:'氧化铁颜料',303:'精制树脂'};
   Object.assign(recipeChinese,Object.fromEntries(Object.entries(CityCrafts.items).map(([id,s])=>[id,s.name])));
   for(const d of HerbFarming.defs)recipeChinese[d.seed]=d.seedName||d.name+'种子';
   for(const d of CerealCrops.list)recipeChinese[d.product]=d.name;
@@ -239,7 +240,8 @@
   // 无框彩色玻璃（280–286）：两块玻璃磨成两块无框的，四块无框的加一样染料染色；熔炉、炸药、手雷、岩浆
   RECIPES.push([Core.VINE,4,{35:2,68:1}]); // 花藤：两根藤 + 一朵红花
   RECIPES.push([280,2,{50:2}],[281,4,{280:4,2:1}],[282,4,{280:4,70:1}],[283,4,{280:4,68:1}],[284,4,{280:4,7:1}],[285,4,{280:4,69:1}],[286,4,{280:4,82:1}],
-    [289,1,{3:8}],[288,1,{267:4,4:1}],[290,2,{267:2,291:1}],[287,1,{3:2,11:2}]);
+    [289,1,{3:8}],[288,1,{267:4,4:1}],[290,2,{267:2,291:1}],[287,1,{3:2,11:2}],
+    [467,2,{80:12}]); // 量子传送门：12 块黑曜石（4×3）合成一对
   const DAY = 600;                                             // 一昼夜的秒数（白天占 65%）
   let time = save.time == null ? 60 : save.time;
   let gameMode = materialPreview ? 'survival' : Survival.mode(save); // 测试页面保持生存模式，方便看怪物攻击
@@ -266,7 +268,7 @@
     clearTimeout(saveTimer); saveTimer = 0;
     if(window.Net?.guest)return Net.savePlayer();
     if (materialPreview || !hasStarted) return true; // 访客不写世界存档
-    try { saveLibrary.save(selectedSave, { edits: world.edits, exploration, herbState, furnaces: furnaceState, railgunLoads,railgunStores,transitState, castleResidents:castleResidentState(),castleGuards:guardState, home:window.Home?.state||save.home, torches: placedTorches.records, water: waterFlow.cells, lava: lavaFlow.cells, mining: blockDamage.records, pos: [p.x, p.y, p.z, yaw, pitch], sel, hotbarActive, itemSkin, view: R, hq, ultra, pack, inv, slots, time, mode: gameMode, hp, hunger:hunger.toJSON(), cityEffects:cityEffects.toJSON(), equip }); return true; }
+    try { saveLibrary.save(selectedSave, { edits: world.edits, exploration, herbState, furnaces: furnaceState, railgunLoads,railgunStores,transitState, portals:save.portals, castleResidents:castleResidentState(),castleGuards:guardState, home:window.Home?.state||save.home, torches: placedTorches.records, water: waterFlow.cells, lava: lavaFlow.cells, mining: blockDamage.records, pos: [p.x, p.y, p.z, yaw, pitch], sel, hotbarActive, itemSkin, view: R, hq, ultra, pack, inv, slots, time, mode: gameMode, hp, hunger:hunger.toJSON(), cityEffects:cityEffects.toJSON(), equip }); return true; }
     catch (e) { console.warn('存档失败', e); return false; }
   }
   const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 400); };
@@ -1084,6 +1086,7 @@
     if(hotbarActive&&throwableTool(id)){if(!screenTap)throwHeld();return;}
     const h = aim();
     if (window.Farm && Farm.use(h, id)) { swing = 0.3; renderBar(); return saveSoon(); }
+    if (window.QuantumPortal && QuantumPortal.use(h, id)) { swing = 0.3; renderBar(); return saveSoon(); } // 量子传送门：见 quantum-portal.js
     if (window.Blast && Blast.use(h, id)) { swing = 0.3; renderBar(); return saveSoon(); }                // 手雷、熔炉：见 blast.js              // 种子、肥料、水桶、新植物：见 farm.js
     if(Survival.food[id]||CityCrafts.items[id]){eatFood(id);return;}
     if (window.Home && Home.use(h, id)) { swing = 0.3; renderHP(); renderBar(); return saveSoon(); } // 门、床、浆果丛、种植等：见 home.js
@@ -1670,6 +1673,7 @@
   };
   for(const m of Object.values(Core.MINERALS))TOOLS[m.id]=[[.28,.3,.24,0,.4,0,m.color]];
   TOOLS[466]=[[.3,.3,.3,0,.4,0,'#47272b'],[.15,.18,.32,0,.4,0,'#ff7d24'],[.17,.12,.2,0,.61,0,'#ffc868']];
+  TOOLS[467] = [[0.5, 0.08, 0.08, 0, 0.2, 0, '#2a2140'], [0.5, 0.08, 0.08, 0, 0.82, 0, '#2a2140'], [0.08, 0.62, 0.08, -0.21, 0.51, 0, '#2a2140'], [0.08, 0.62, 0.08, 0.21, 0.51, 0, '#2a2140'], [0.34, 0.54, 0.03, 0, 0.51, 0, '#56e0ff']]; // 量子传送门：黑曜石门框，中间一片发光的膜
   TOOLS[290] = [[0.26, 0.3, 0.26, 0, 0.4, 0, '#4e5a3a'], [0.1, 0.08, 0.1, 0, 0.6, 0, '#6c6a66'], [0.04, 0.14, 0.04, 0.08, 0.62, 0, '#c9a23a']]; // 手雷
   TOOLS[839]=TOOLS[109]; // Iron bucket filled with lava.
   for(const id of [293,294,295,296,298])TOOLS[id]=[[.48,.62,.025,0,.45,0,'#315b83']];
@@ -2264,7 +2268,7 @@
    const title=document.createElement('div');title.textContent=site.name;const reset=document.createElement('button');reset.textContent='重置建筑预览视角';reset.onclick=()=>{p.x=site.x+29.5;p.y=48;p.z=site.z+32.5;yaw=.73;pitch=-.35;};
    const status=document.createElement('div');status.id='castleReviewStatus';panel.append(title,reset,status);document.body.append(panel);
   }
-  window.game = { specimenPreview:beastReview, get observerMode(){return observerMode;}, inventoryCategory,setInventoryFilter(key){inventoryFilter=key;renderBag();},railgunPlace,railgunRotate, herbState, isPreview:materialPreview, exploration:exploration||save.exploration, homeState:save.home,freeSpawn,castleWorld:!!save.castleResidents,guardState,furnaces:furnaceState,railgunLoads,railgunStores,transitState,furnaceModal,saveNow, lookDir: () => lookDir(), eye: EYE, get naturalItems(){return pack==='natural';}, debug: { frame, spawnAncient, spawnFoe, spawnMob, spawnAt, spawnDrifter, FOES, WOLF }, mobState, mobSync, mobHit, takeLoot, slow() { slowMe(); }, push(x, z) { pushMe(x, z); }, get low() { return hp < MAXHP / 2; }, get cloak() { return equip.includes(150) ? 2 : equip.includes(47) ? 1 : 0; }, get playing() { return playing; }, torches: placedTorches, get dead() { return dead; }, get swinging() { return swing > 0; }, get swingPhase() { return swing > 0 ? 1 - swing / 0.3 : 0; }, get air() { return !onGround; }, get climbing() { return climbing && !onGround; }, itemMesh(id,weaponSkin) { // 给联机小人和形象预览用：手里拿的东西
+  window.game = { specimenPreview:beastReview, get observerMode(){return observerMode;}, inventoryCategory,setInventoryFilter(key){inventoryFilter=key;renderBag();},railgunPlace,railgunRotate, herbState, isPreview:materialPreview, exploration:exploration||save.exploration, homeState:save.home,portalState:save.portals||(save.portals=[]),teleport(x,y,z){p.x=x;p.y=y;p.z=z;v.x=v.y=v.z=0;onGround=false;fallFrom=y;},freeSpawn,castleWorld:!!save.castleResidents,guardState,furnaces:furnaceState,railgunLoads,railgunStores,transitState,furnaceModal,saveNow, lookDir: () => lookDir(), eye: EYE, get naturalItems(){return pack==='natural';}, debug: { frame, spawnAncient, spawnFoe, spawnMob, spawnAt, spawnDrifter, FOES, WOLF }, mobState, mobSync, mobHit, takeLoot, slow() { slowMe(); }, push(x, z) { pushMe(x, z); }, get low() { return hp < MAXHP / 2; }, get cloak() { return equip.includes(150) ? 2 : equip.includes(47) ? 1 : 0; }, get playing() { return playing; }, torches: placedTorches, get dead() { return dead; }, get swinging() { return swing > 0; }, get swingPhase() { return swing > 0 ? 1 - swing / 0.3 : 0; }, get air() { return !onGround; }, get climbing() { return climbing && !onGround; }, itemMesh(id,weaponSkin) { // 给联机小人和形象预览用：手里拿的东西
       if (!id || (!isBlock(id) && !TOOLS[id])) return null;
       if(window.Automation&&AutomationCore.isDevice(id)){const m=Automation.model(id);m.scale.setScalar(.42);m.position.y=.14;return m;}
       if(window.Transit&&[600,610,611,612].includes(id)){const m=Transit.model(id);m.scale.setScalar(.42);m.position.y=.14;return m;}

@@ -359,7 +359,7 @@
   //   3. 别处的区块，玩家第一次动它的时候把当时的版本记下来（World.set），以后一直按那个版本生成；没动过的区块用最新版。
   //      版本记在这个区块的改动表里：edits[区块].g = 'v2'（带个 v，免得被当成方块编号）。存档和联机都带着改动表走，不用另外传。
   // 加新物种时 GEN 加 1，生态用 v 分支、地下用 geologyVersion 分支；旧分支保持原样。
-  const GEN = 7, HOME = [36, 8], HOME_R = 128; // 第 7 版：雪地上的雪莲变稀疏
+  const GEN = 8, HOME = [36, 8], HOME_R = 128; // 第 7、8 版：雪莲变稀有，一座雪山只有几株
   const homeChunk = (cx, cz) => Math.hypot(cx * 16 + 8 - HOME[0], cz * 16 + 8 - HOME[1]) < HOME_R;
   // ---- 南北气候（第 2 版起）----
   // z 是“纬度”：z 越小越靠北、越冷，z 越大越靠南、越热。出生点（z≈8）在中部。分界线大约在 z = ±160（最近 ±110、最远 ±215），被噪声弄得弯弯曲曲，不是一条直线。
@@ -549,13 +549,13 @@
 
   function rareHerbAt(x,z,h,ground,version=GEN){
     const r=hash(x,z,9317),special=hash(x,z,19427);
-    if(ground===SNOW&&h>=40&&special<(h>=150?.012:version>=7?.0015:.004)){ // 第 7 版起雪坡上的雪莲只零星几株（山顶不变）
+    if(ground===SNOW&&h>=40&&special<(version>=8?(h>=150?.00024:.000045):h>=150?.012:version>=7?.0015:.004)){ // 第 8 版：一座大雪山（三四万格雪地）合计 5–8 株，山顶略多
       const rank=HerbGrades.tier(hash(x,z,19428));
       const summit=h>=150&&[-12,12].every(d=>heightAt(x+d,z)<=h+6&&heightAt(x,z+d)<=h+6);
       return 350+(version>=4&&!summit?Math.min(1,rank):rank);
     }
     if(ground===MOSS&&h>SEA+3&&h<44&&special<.002)return 355+HerbGrades.tier(hash(x,z,19428));
-    if(ground===SNOW&&h>=40&&r<(version>=7?.002:.009))return 311;
+    if(ground===SNOW&&h>=40&&r<(version>=8?.00008:version>=7?.002:.009))return 311;
     if(ground===MOSS&&h>SEA+1&&h<40&&climateAt(x,z)!==0&&r<.003)return 310;
     if(ground===MOSS&&h>SEA&&h<=SEA+7&&r>.994)return 312;
     if(ground===MOSS&&h>SEA+4&&r>.989&&r<.992)return 313;

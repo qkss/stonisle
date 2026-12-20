@@ -10,4 +10,4 @@ let rare=0;for(let x=180;x<350;x++)for(let z=-1050;z<-880;z++){
  if([352,353,354].includes(id)){assert(h>=150);rare++;}
 }
 console.log('High mountains, legacy spawn and high-altitude save round-trip passed; rare sample',rare);
-for(const [x,z,id] of [[-659,-1003,352],[-645,-1005,353]]){const h=C.heightAt(x,z);assert(h>=150);assert.equal(C.rareHerbAt(x,z,h,15),id);const d=C.genChunk(x>>4,z>>4);assert.equal(d[(x&15)+(z&15)*16+(h+1)*256],id,'old snow lotus actually generated on summit');}
+for(const [x,z,id] of [[-659,-1003,352],[-645,-1005,353]]){const h=C.heightAt(x,z);assert(h>=150);assert.equal(C.rareHerbAt(x,z,h,15,7),id);const d=C.genChunk(x>>4,z>>4,7);assert.equal(d[(x&15)+(z&15)*16+(h+1)*256],id,'old snow lotus actually generated on summit');}
